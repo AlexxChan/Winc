@@ -313,6 +313,10 @@ impl App {
             }
             self.preview_tab = Some(id);
         }
+        #[cfg(target_os = "macos")]
+        if self.editor.tab_count() > count || self.preview_tab == Some(id) {
+            self.preview_new_web_link();
+        }
         self.load_active_in_background();
 
         self.make_room_for_editor();
@@ -421,6 +425,10 @@ impl App {
 
     /// 当前标签的编辑区是否显示文本（不是图片、无法打开的文件或 SVG、Markdown 的预览）。
     pub(in crate::app) fn active_shows_text(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.browser_active() {
+            return false;
+        }
         self.editor.active().is_some_and(|d| d.shows_text())
     }
 

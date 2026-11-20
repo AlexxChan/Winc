@@ -132,6 +132,9 @@ type OrderedTask = Box<dyn FnOnce() + Send>;
 pub enum UserEvent {
     /// 打开或另存为面板已关闭；取消时路径为 `None`。
     Picked(Pick, Option<PathBuf>),
+    /// Winc shortcut invoked while the native webpage has keyboard focus.
+    #[cfg(target_os = "macos")]
+    WebShortcut(crate::keymap::Action),
     /// 全局搜索产生了新结果，或已搜索完成。
     Searched,
     /// 快速打开的文件索引已建好。

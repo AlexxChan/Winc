@@ -441,6 +441,8 @@ impl App {
                 // 右键时已选中了那一行（空白处则取消选中），新建的位置由选中的行决定。
                 self.start_new_entry(command == MenuCommand::NewFolder);
             }
+            #[cfg(target_os = "macos")]
+            MenuCommand::NewWebLink => self.open_web_link_dialog(),
             MenuCommand::AddFolder => self.ask_add_folder(),
             MenuCommand::RemoveFolder => self.remove_folder(&target),
             MenuCommand::Reveal => self.reveal_in_file_manager(&target),

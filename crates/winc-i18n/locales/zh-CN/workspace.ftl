@@ -428,3 +428,9 @@ workspace-stdin-read-failed = 无法读取标准输入：{ $error }
 workspace-stdin-truncated = 仅读取了标准输入的前 { $size } MB
 workspace-backup-locked = 此目录已在另一个 Winc 窗口中打开，此窗口未保存的修改不会自动备份
 workspace-backup-failed = 无法备份未保存的修改：{ $error }
+
+workspace-web-link-filename = 网页链接.url
+workspace-web-link-title = 新建 URL 文件
+workspace-web-link-name = 名称
+workspace-web-link-address = 网址
+workspace-web-link-create = 创建

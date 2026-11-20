@@ -118,3 +118,6 @@ preview-pdf-encrypted = 不支持预览加密的 PDF
 preview-pdf-empty = PDF 中无页面
 preview-pdf-render-failed = 无法渲染此页
 preview-pdf-render-failed-code = 无法渲染此页（错误代码 { $code }）
+
+preview-web-failed = 无法加载网页预览。
+preview-web-invalid-link = 请先复制有效的 HTTP 或 HTTPS 网址。

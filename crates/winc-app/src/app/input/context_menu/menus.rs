@@ -151,7 +151,12 @@ pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool, remote: bool) -> Vec<
     use MenuCommand::*;
     use MenuEntry::{Item, Separator};
 
-    let mut menu = vec![Item(NewFile, true), Item(NewFolder, true), Separator];
+    let mut menu = vec![Item(NewFile, true), Item(NewFolder, true)];
+    #[cfg(target_os = "macos")]
+    if !remote {
+        menu.push(Item(NewWebLink, true));
+    }
+    menu.push(Separator);
     menu.push(Item(Reveal, true));
     menu.push(Item(OpenInTerminal, true));
     if kind != Some(EntryKind::File) {

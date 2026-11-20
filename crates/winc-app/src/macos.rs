@@ -20,6 +20,7 @@ mod pasteboard;
 mod recent_documents;
 mod text_input;
 mod updates;
+pub(crate) mod web_preview;
 mod window;
 mod window_menu;
 

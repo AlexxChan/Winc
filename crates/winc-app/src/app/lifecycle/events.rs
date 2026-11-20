@@ -440,6 +440,12 @@ impl App {
     pub(in crate::app) fn handle_event(&mut self, event: UserEvent) {
         match event {
             UserEvent::Picked(kind, path) => self.on_picked(kind, path),
+            #[cfg(target_os = "macos")]
+            UserEvent::WebShortcut(action) => {
+                if self.browser_active() {
+                    self.run_action(action);
+                }
+            }
             #[cfg(all(unix, not(target_os = "macos")))]
             UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),
             UserEvent::Searched => self.poll_global(),

@@ -340,8 +340,8 @@ impl App {
 
     /// 在编辑区里放置随当前标签变化的部分：标签栏右端的按钮、分栏预览、合并的两侧、缩略图。
     pub(in crate::app) fn place_editor_parts(&mut self) {
-        self.place_preview_button();
         self.place_browser_button();
+        self.place_preview_button();
         self.place_split();
         self.place_merge_panes();
         self.place_minimap();
@@ -353,6 +353,22 @@ impl App {
     /// 在可预览与不可预览的文件之间切换时，按钮组按比例从右侧展开或收起，标签栏随之让出或
     /// 收回空间。
     fn place_preview_button(&mut self) {
+        #[cfg(target_os = "macos")]
+        if self.browser_toggle_mode().is_some() {
+            let l = &mut self.layout;
+            let tabs = l.tabs;
+            l.preview = Rect::default();
+            if tabs.w >= BUTTON * 4.0 {
+                l.preview = Rect::new(
+                    tabs.right() - BUTTON,
+                    tabs.y + (tabs.h - BUTTON) / 2.0,
+                    BUTTON,
+                    BUTTON,
+                );
+                l.tabs.w -= BUTTON + TAB_GAP;
+            }
+            return;
+        }
         let present = self.editor.active().is_some_and(|d| d.can_preview());
         let share = self.motion.module_fx.preview.share(present);
         let l = &mut self.layout;
@@ -673,6 +689,8 @@ impl App {
         self.git_follow_active();
         self.relayout();
         self.run_when_loaded();
+        #[cfg(target_os = "macos")]
+        self.sync_web_preview();
         self.advance_search();
         self.advance_images();
 

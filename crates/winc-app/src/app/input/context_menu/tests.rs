@@ -101,6 +101,8 @@ fn menus_depend_on_what_was_clicked() {
         [
             NewFile,
             NewFolder,
+            #[cfg(target_os = "macos")]
+            NewWebLink,
             Reveal,
             OpenInTerminal,
             FindInFolder,

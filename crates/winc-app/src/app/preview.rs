@@ -13,6 +13,8 @@ pub(crate) mod images;
 pub(crate) mod markdown;
 pub(crate) mod pdf;
 pub(crate) mod tables;
+#[cfg(target_os = "macos")]
+pub(crate) mod web;
 
 /// 能在浏览器中打开的网页文件的扩展名（小写）。
 const PAGE_EXTENSIONS: &[&str] = &["html", "htm", "xhtml"];
@@ -54,6 +56,9 @@ impl App {
 
 /// 各类预览的状态：图片、表格、分栏、Markdown 与 PDF。
 pub(crate) struct PreviewState {
+    /// 由当前窗口复用的系统网页视图。
+    #[cfg(target_os = "macos")]
+    pub(crate) web: web::Browser,
     /// 图片预览缩放后的图片缓存。
     pub(crate) picture_cache: Option<images::PictureCache>,
     /// 当前图片预览的缩放倍数与滚动位置。

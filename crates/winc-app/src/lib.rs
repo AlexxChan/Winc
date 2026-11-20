@@ -246,6 +246,10 @@ pub fn run() {
     let mut winc = Winc::new(Some(event_loop.create_proxy()), template);
     let (key, proxy) = winc.reserve();
     let mut app = App::new(editor, proxy, bench, config);
+    #[cfg(target_os = "macos")]
+    if !args.targets.is_empty() && args.targets.iter().all(|target| target.line.is_none()) {
+        app.preview_new_web_link();
+    }
     app.watch_git_output();
     winc_editor::proxy::follow_system_proxy(app.config.system_proxy != Some(false));
     app.store.config_path = config_path;

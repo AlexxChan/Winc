@@ -412,6 +412,22 @@ fn draw_browser_button(app: &App, frame: &mut Frame<'_>) {
 fn draw_preview_button(app: &mut App, frame: &mut Frame<'_>) {
     use winc_editor::PreviewMode::*;
     let group = app.layout.preview;
+    #[cfg(target_os = "macos")]
+    if let Some(next) = app.browser_toggle_mode() {
+        if group.w > 0.0 {
+            let p = app.palette;
+            let hovered = app.pointer.hover == Hover::Preview(next);
+            draw_button(frame, p, group, app.layout.top_bar, hovered, false);
+            let color = if hovered { p.text } else { p.text_muted };
+            let clip = group.intersect(app.layout.top_bar);
+            if next == Source {
+                icons::code_scaled(frame, center(group), 1.0, color, clip);
+            } else {
+                icons::eye(frame, center(group), 1.0, color, clip);
+            }
+        }
+        return;
+    }
     let present = app.editor.active().is_some_and(|d| d.can_preview());
     if present {
         app.motion.module_fx.preview_mode = app.editor.active().map(|d| d.preview_mode());

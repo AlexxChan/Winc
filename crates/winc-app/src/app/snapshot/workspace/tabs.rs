@@ -1067,11 +1067,18 @@ fn web_pages_get_an_open_in_browser_button() {
     let mut app = app_with(&page, false);
     paint(&mut app);
 
-    // 网页：标签栏右端有一个按钮，标签栏让出该处；没有预览切换。
+    // 网页：标签栏右端保留外部浏览器按钮，macOS 另外提供内嵌预览。
     let button = app.layout.browser;
     assert_eq!(button.w, crate::theme::BUTTON);
     assert!(app.layout.tabs.right() <= button.x);
-    assert_eq!(app.layout.preview.w, 0.0);
+    assert_eq!(
+        app.layout.preview.w,
+        if cfg!(target_os = "macos") {
+            crate::theme::BUTTON
+        } else {
+            0.0
+        }
+    );
     let at = (button.x + button.w / 2.0, button.y + button.h / 2.0);
     app.on_mouse_move(at.0, at.1);
     assert_eq!(app.pointer.hover, crate::app::Hover::Browser);
@@ -1103,5 +1110,77 @@ fn web_pages_get_an_open_in_browser_button() {
     app.on_mouse_move(now.x + 2.0, now.y + 4.0);
     assert_ne!(app.pointer.hover, crate::app::Hover::Browser);
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn link_files_open_as_web_tabs_and_can_return_to_editing() {
+    let dir = search_folder("web-preview-tab");
+    let link = dir.join("Docs.url");
+    let text = "[InternetShortcut]\nURL=https://example.com/\n";
+    std::fs::write(&link, text).unwrap();
+    let mut app = app_with(&dir, false);
+    app.open_path(&link);
+    paint(&mut app);
+    assert!(app.browser_active() && !app.active_shows_text());
+
+    let button = app.layout.preview;
+    assert_eq!(button.w, crate::theme::BUTTON);
+    click(
+        &mut app,
+        (button.x + button.w / 2.0, button.y + button.h / 2.0),
+    );
+    paint(&mut app);
+    assert!(!app.browser_active() && app.active_shows_text());
+    assert_eq!(
+        app.editor
+            .active()
+            .unwrap()
+            .text()
+            .rope()
+            .unwrap()
+            .to_string(),
+        text
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn new_url_file_validates_the_form_and_opens_the_preview() {
+    let dir = search_folder("new-url-form");
+    let mut app = app_with(&dir, false);
+    app.open_web_link_dialog();
+    let dialog = app.overlays.form_dialog.as_mut().unwrap();
+    dialog.name.set_text("Documentation");
+    dialog.second.set_text("javascript:alert(1)");
+    app.submit_form_dialog();
+    assert!(app.overlays.form_dialog.as_ref().unwrap().error.is_some());
+    let file = dir.join("Documentation.url");
+    assert!(!file.exists());
+    app.overlays
+        .form_dialog
+        .as_mut()
+        .unwrap()
+        .second
+        .set_text("https://example.com/docs");
+    app.submit_form_dialog();
+    assert!(app.overlays.form_dialog.is_none());
+    assert!(app.browser_active());
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "[InternetShortcut]\nURL=https://example.com/docs\n"
+    );
+    app.open_web_link_dialog();
+    let dialog = app.overlays.form_dialog.as_mut().unwrap();
+    dialog.name.set_text("Documentation.url");
+    dialog.second.set_text("https://example.com/other");
+    app.submit_form_dialog();
+    assert!(app.overlays.form_dialog.as_ref().unwrap().error.is_some());
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "[InternetShortcut]\nURL=https://example.com/docs\n"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

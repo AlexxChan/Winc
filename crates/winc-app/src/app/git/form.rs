@@ -47,6 +47,9 @@ pub(crate) enum FormKind {
     LogPath,
     /// 给窗口中的这组目录起名。
     RenameGroup,
+    /// 在文件树中创建 URL 文件。
+    #[cfg(target_os = "macos")]
+    NewWebLink(PathBuf),
     /// 交互式变基。
     Rebase(Box<RebaseForm>),
     /// 连接远端主机：主机、端口，见 [`crate::app::remote`]。
@@ -98,6 +101,8 @@ impl FormKind {
             FormKind::CompareRevision { commit } => Some(QuestionView::compare_revision(commit)),
             FormKind::LogPath => Some(QuestionView::log_path()),
             FormKind::RenameGroup => Some(QuestionView::rename_group()),
+            #[cfg(target_os = "macos")]
+            FormKind::NewWebLink(_) => Some(crate::app::preview::web::link_form()),
             FormKind::Worktree
             | FormKind::Branch { .. }
             | FormKind::Clone
@@ -369,6 +374,8 @@ impl App {
                     dir: None,
                 }
             }
+            #[cfg(target_os = "macos")]
+            FormKind::NewWebLink(_) => crate::app::preview::web::link_plan(dialog),
             FormKind::RenameGroup => FormPlan {
                 problem: None,
                 confirm: t!("workspace-group-rename-button"),
@@ -575,6 +582,11 @@ impl App {
             }
             return;
         }
+        #[cfg(target_os = "macos")]
+        if matches!(dialog.kind, FormKind::NewWebLink(_)) {
+            self.submit_web_link();
+            return;
+        }
         // 须在发起操作前记录编号：没有窗口时（测试中）后台操作会同步完成。
         let next = self.git.branch.started + 1;
         let kind = dialog.kind.clone();
@@ -599,6 +611,8 @@ impl App {
             | FormKind::CompareRevision { .. }
             | FormKind::RenameGroup
             | FormKind::LogPath => {}
+            #[cfg(target_os = "macos")]
+            FormKind::NewWebLink(_) => {}
             FormKind::Clone => self.submit_clone(),
             FormKind::Push(form) => {
                 let remote = dialog.base.clone().unwrap_or_else(|| form.remote.clone());

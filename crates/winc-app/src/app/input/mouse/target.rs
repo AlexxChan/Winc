@@ -373,6 +373,12 @@ impl App {
             return Target::TabList;
         }
         // 切换到不可预览的文件后，三段切换收起的动画过程中不响应点击。
+        #[cfg(target_os = "macos")]
+        if l.preview.contains(x, y)
+            && let Some(mode) = self.browser_toggle_mode()
+        {
+            return Target::Preview(mode);
+        }
         if l.preview.contains(x, y) && self.editor.active().is_some_and(|d| d.can_preview()) {
             use winc_editor::PreviewMode::*;
             let segments = crate::layout::preview_segments(l.preview);

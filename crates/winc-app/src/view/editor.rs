@@ -77,6 +77,14 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) {
         return;
     };
 
+    #[cfg(target_os = "macos")]
+    if app.browser_active() && !app.editor.documents[index].is_pending() {
+        if app.browser_failed() {
+            draw_placeholder(app, frame, t!("preview-web-failed").to_owned(), &[]);
+        }
+        return;
+    }
+
     match app.editor.documents[index].picture.clone() {
         Some(PictureState::Ready(picture)) => {
             let id = app.editor.documents[index].id;

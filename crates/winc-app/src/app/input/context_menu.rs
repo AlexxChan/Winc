@@ -100,6 +100,8 @@ pub enum MenuButton {
 pub enum MenuCommand {
     NewFile,
     NewFolder,
+    #[cfg(target_os = "macos")]
+    NewWebLink,
     /// 把一个目录加为窗口的附加目录。
     AddFolder,
     /// 从窗口中移除附加的目录，不改动磁盘上的内容。
@@ -523,6 +525,8 @@ impl MenuCommand {
             }
             MenuCommand::NewFile => t!("menu-new-file"),
             MenuCommand::NewFolder => t!("menu-new-folder"),
+            #[cfg(target_os = "macos")]
+            MenuCommand::NewWebLink => t!("menu-new-web-link"),
             MenuCommand::AddFolder => t!("cmd-add-folder"),
             MenuCommand::RemoveFolder => t!("menu-remove-folder"),
             MenuCommand::RenameGroup => t!("menu-rename-group"),
