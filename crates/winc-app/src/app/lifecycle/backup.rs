@@ -122,18 +122,19 @@ fn restore_panes(
     let tabs = (panes.panes.iter().enumerate())
         .map(|(i, pane)| {
             let mut ids: Vec<DocumentId> = Vec::new();
-            for id in pane
-                .tabs
-                .iter()
-                .filter_map(|&t| opened.get(t).copied().flatten())
-            {
-                if !ids.contains(&id) {
+            let mut pinned = 0;
+            for (slot, &tab) in pane.tabs.iter().enumerate() {
+                if let Some(id) = opened.get(tab).copied().flatten()
+                    && !ids.contains(&id)
+                {
                     ids.push(id);
+                    pinned += usize::from(slot < pane.pinned);
                 }
             }
             PaneTabs {
                 id: PaneId(i as u32),
                 tabs: ids,
+                pinned,
                 active: pane.active.and_then(|t| opened.get(t).copied().flatten()),
             }
         })

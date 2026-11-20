@@ -279,7 +279,7 @@ impl App {
         if drag.grouped {
             let selection = self.tab_selection();
             if selection.contains(&drag.id) {
-                return selection;
+                return self.tab_drag_group(drag.id, selection);
             }
         }
         vec![drag.id]
@@ -291,7 +291,7 @@ impl App {
         if self.tabs.widths.len() != self.editor.tab_count() {
             return;
         }
-        let group = self.tab_selection();
+        let group = self.tab_drag_group(id, self.tab_selection());
         let before: Vec<(DocumentId, f32)> = (0..self.editor.tab_count())
             .map(|i| (self.editor.documents[i].id, self.tab_slot(i)))
             .collect();
@@ -366,10 +366,16 @@ impl App {
         let block_left = left - span(&self.tabs, lo, index);
         let block_right = left + span(&self.tabs, index, hi + 1) - TAB_GAP;
         let shift = span(&self.tabs, lo, hi + 1);
+        let pinned = self.editor.pinned_tab_count();
+        let (first, end) = if index < pinned {
+            (0, pinned)
+        } else {
+            (pinned, self.tabs.widths.len())
+        };
         loop {
-            let (from, to, offset) = if lo > 0 && block_left < self.tab_center(lo - 1) {
+            let (from, to, offset) = if lo > first && block_left < self.tab_center(lo - 1) {
                 (lo - 1, hi, -shift)
-            } else if hi + 1 < self.tabs.widths.len() && block_right > self.tab_center(hi + 1) {
+            } else if hi + 1 < end && block_right > self.tab_center(hi + 1) {
                 (hi + 1, lo, shift)
             } else {
                 break;

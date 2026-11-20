@@ -489,6 +489,7 @@ impl Editor {
             return None;
         }
         self.panes.shown -= 1;
+        self.remove_pinned_slot(index);
         // 其他窗格里还开着：只从前台窗格去掉，文档留着。
         if self.panes.elsewhere(self.documents[index].id) {
             let mut document = self.documents.remove(index);
@@ -551,13 +552,19 @@ impl Editor {
 
     /// 把第 `from` 个标签移动到第 `to` 个的位置，活动标签仍然指向同一个文档。
     ///
-    /// `from` 或 `to` 越界，或二者相等时不做任何改动。
+    /// 下标越界或横跨固定与普通标签的分界时不移动。
     pub fn move_document(&mut self, from: usize, to: usize) {
         let shown = self.panes.shown;
-        if from >= shown || to >= shown || from == to {
+        let pinned = self.pinned_tab_count();
+        if from < shown && to < shown && (from < pinned) == (to < pinned) {
+            self.reorder_document(from, to);
+        }
+    }
+
+    fn reorder_document(&mut self, from: usize, to: usize) {
+        if from == to {
             return;
         }
-
         let document = self.documents.remove(from);
         self.documents.insert(to, document);
 

@@ -564,6 +564,16 @@ impl App {
                     path.is_some_and(|p| self.relative_path(p).is_some()),
                     docs.iter().any(|d| !d.is_dirty()),
                 );
+                menu.splice(
+                    0..0,
+                    [
+                        MenuEntry::Item(
+                            MenuCommand::PinTab(index >= self.editor.pinned_tab_count()),
+                            true,
+                        ),
+                        MenuEntry::Separator,
+                    ],
+                );
                 let doc = &docs[index];
                 if doc.can_lock() && doc.shows_text() {
                     let command = MenuCommand::ReadOnly(!doc.is_locked());

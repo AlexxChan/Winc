@@ -788,12 +788,12 @@ impl App {
 }
 
 impl App {
-    /// 现场中记的窗格；`slots` 是各文档在现场标签中的序号。没有拆分时为 `None`。
+    /// 现场中记的窗格；`slots` 是各文档在现场标签中的序号。单窗格且无固定标签时省略。
     pub(in crate::app) fn session_panes(
         &self,
         slots: &[(winc_editor::DocumentId, usize)],
     ) -> Option<winc_config::SessionPanes> {
-        if !self.editor.panes.is_split() {
+        if !self.editor.panes.is_split() && self.editor.pinned_tab_count() == 0 {
             return None;
         }
         let order = self.editor.panes.tree.panes();
@@ -801,8 +801,11 @@ impl App {
         let panes = (order.iter())
             .map(|&pane| {
                 let (tabs, active) = self.editor.pane_tabs(pane);
+                let count = self.editor.pane_pinned_tab_count(pane);
+                let pinned = tabs.iter().take(count).filter_map(|&id| slot(id)).count();
                 winc_config::SessionPane {
                     tabs: tabs.into_iter().filter_map(slot).collect(),
+                    pinned,
                     active: active.and_then(slot),
                 }
             })

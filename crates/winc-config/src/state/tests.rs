@@ -90,10 +90,12 @@ fn sample() -> State {
                     panes: vec![
                         SessionPane {
                             tabs: vec![0],
+                            pinned: 0,
                             active: Some(0),
                         },
                         SessionPane {
                             tabs: vec![1, 0],
+                            pinned: 1,
                             active: None,
                         },
                     ],

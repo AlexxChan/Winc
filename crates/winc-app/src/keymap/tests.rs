@@ -671,7 +671,7 @@ fn idea_key_labels_per_system() {
     assert_eq!(label(Os::Mac, Action::ExpandSelection), ["⌥↑"]);
     assert_eq!(label(Os::Windows, Action::ExpandSelection), ["Ctrl+W"]);
     assert_eq!(label(Os::Mac, Action::ShowCommit), ["⌘K"]);
-    assert_eq!(label(Os::Mac, Action::GitShowLog), ["⌘9"]);
+    assert_eq!(label(Os::Mac, Action::GitShowLog), ["⌥⌘9"]);
     assert_eq!(label(Os::Windows, Action::GitShowLog), ["Alt+9"]);
     assert_eq!(label(Os::Mac, Action::ToggleTerminal), ["⌥F12"]);
     assert_eq!(label(Os::Windows, Action::CloseTab), ["Ctrl+F4"]);
@@ -807,5 +807,31 @@ fn custom_keys_replace_the_preset_and_take_the_key() {
     for (i, action) in ACTIONS.iter().enumerate() {
         assert_eq!(Action::from_id(&action.id()), Some(*action));
         assert!(!ACTIONS[i + 1..].iter().any(|a| a.id() == action.id()));
+    }
+}
+
+#[test]
+fn mac_numbered_tab_keys_are_visible_in_both_presets() {
+    for preset in Preset::ALL {
+        let table = preset.bindings(Os::Mac);
+        let rows = page::rows(&table, Os::Mac);
+        for number in 1..=9 {
+            let stroke = Stroke {
+                key: KeyCode::Char(char::from(b'0' + number)),
+                mods: Mods::META,
+            };
+            let Lookup::Run(actions) = lookup(&table, stroke, None, Context::Editor) else {
+                panic!("⌘{number} should switch tabs in {preset:?}");
+            };
+            assert_eq!(actions.len(), 1);
+            let action = actions[0];
+            assert_eq!(action.numbered_tab(), Some(usize::from(number - 1)));
+            assert_eq!(Action::from_id(&action.id()), Some(action));
+            assert!(
+                rows.iter()
+                    .flat_map(|(_, rows)| rows)
+                    .any(|row| { row.action == action && row.keys == [format!("⌘{number}")] })
+            );
+        }
     }
 }

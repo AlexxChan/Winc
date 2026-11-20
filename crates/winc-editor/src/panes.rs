@@ -119,6 +119,8 @@ pub struct PaneTabs {
     pub id: PaneId,
     /// 标签，按标签栏中的顺序。
     pub tabs: Vec<crate::DocumentId>,
+    /// 标签列表开头固定的标签个数。
+    pub pinned: usize,
     /// 当前标签。
     pub active: Option<crate::DocumentId>,
 }
@@ -134,6 +136,7 @@ pub struct Panes {
     pub others: Vec<PaneTabs>,
     /// `Editor::documents` 中属于前台窗格的标签个数。
     pub(crate) shown: usize,
+    pinned: usize,
     next: u32,
 }
 
@@ -144,6 +147,7 @@ impl Default for Panes {
             focused: PaneId(0),
             others: Vec::new(),
             shown: 0,
+            pinned: 0,
             next: 1,
         }
     }
@@ -173,6 +177,7 @@ impl Panes {
     }
 }
 
+mod pinned;
 mod switch;
 
 #[cfg(test)]

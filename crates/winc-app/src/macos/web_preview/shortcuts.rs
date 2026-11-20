@@ -7,7 +7,7 @@ use objc2::{class, msg_send};
 
 use crate::app::UserEvent;
 use crate::keymap::{self, Action, Context};
-use crate::macos::dialogs::{MOD_COMMAND, MOD_CONTROL, MOD_OPTION, MOD_SHIFT, key_equivalent};
+use crate::macos::dialogs::{MOD_COMMAND, MOD_CONTROL, MOD_OPTION, MOD_SHIFT, key_equivalent_char};
 use crate::macos::files::rust_string;
 use crate::winc::WindowProxy;
 
@@ -65,25 +65,35 @@ impl Drop for Shortcuts {
 
 fn action_for(key: &str, mods: usize) -> Option<Action> {
     use Action::*;
-    keymap::current().iter().find_map(|binding| {
-        if binding.second.is_some()
-            || !binding.when.covers(Context::Editor)
-            || !matches!(
-                binding.action,
+    let mut chars = key.chars();
+    let key = chars.next()?;
+    if chars.next().is_some() {
+        return None;
+    }
+    keymap::current()
+        .iter()
+        .find_map(|binding| {
+            if binding.second.is_some() || !binding.when.covers(Context::Editor) {
+                return None;
+            }
+            let (candidate, flags) = key_equivalent_char(binding.first)?;
+            (mods == flags && key.eq_ignore_ascii_case(&candidate)).then_some(binding)
+        })
+        .map(|binding| binding.action)
+        .filter(|action| {
+            matches!(
+                action,
                 CloseTab | NewFile | NextTab | PreviousTab | ReopenClosed | TogglePreview
-            )
-        {
-            return None;
-        }
-        let (candidate, flags) = key_equivalent(binding.first)?;
-        (mods == flags && key.eq_ignore_ascii_case(&candidate)).then_some(binding.action)
-    })
+            ) || action.numbered_tab().is_some()
+        })
 }
 
 #[cfg(test)]
 #[test]
 fn web_shortcuts_keep_copy_and_paste_inside_the_page() {
     assert_eq!(action_for("w", MOD_COMMAND), Some(Action::CloseTab));
+    assert_eq!(action_for("1", MOD_COMMAND), Some(Action::FocusTab1));
+    assert_eq!(action_for("9", MOD_COMMAND), Some(Action::FocusTab9));
     assert_eq!(action_for("c", MOD_COMMAND), None);
     assert_eq!(action_for("v", MOD_COMMAND), None);
 }

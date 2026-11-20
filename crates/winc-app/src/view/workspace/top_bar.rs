@@ -486,7 +486,15 @@ fn draw_tab(
     // 图标按 `tab_icon_name` 取；日志标签绘制 Git 的图标。
     let icon_name = tab_icon_name(doc);
     let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));
-    let cx = if doc.log.is_some() {
+    let cx = if index < app.editor.pinned_tab_count() {
+        icons::pin(
+            frame,
+            (icon.0 + icons::FILE_WIDTH / 2.0, icon.1),
+            p.accent,
+            view,
+        );
+        icon.0 + icons::FILE_WIDTH + 7.0
+    } else if doc.log.is_some() {
         let c = (icon.0 + icons::FILE_WIDTH / 2.0, icon.1);
         // 实色的强调色，与文件标签的彩色图标同样醒目。
         icons::git(frame, c, 1.0, p.accent, view);

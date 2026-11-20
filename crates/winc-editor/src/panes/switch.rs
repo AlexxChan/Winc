@@ -42,6 +42,7 @@ impl Editor {
         from: PaneId,
     ) -> Option<PaneId> {
         let index = self.index_of(doc)?;
+        let pinned = self.pane_has_pin(from, doc);
         let new = self.panes.allocate();
         let focused = self.panes.focused;
         self.panes.tree.split(focused, axis, new, before);
@@ -49,6 +50,7 @@ impl Editor {
         self.panes.others.push(PaneTabs {
             id: new,
             tabs: vec![doc],
+            pinned: usize::from(pinned),
             active: Some(doc),
         });
         self.focus_pane(new);
@@ -64,6 +66,7 @@ impl Editor {
         let leaving = PaneTabs {
             id: old,
             tabs: self.tabs().iter().map(|d| d.id).collect(),
+            pinned: self.panes.pinned,
             active: self.active().map(|d| d.id),
         };
         let entering = std::mem::replace(&mut self.panes.others[at], leaving);
@@ -81,6 +84,7 @@ impl Editor {
             }
         }
         self.panes.shown = front.len();
+        self.panes.pinned = entering.pinned;
         self.panes.focused = entering.id;
         front.extend(rest);
         self.documents = front;
@@ -109,7 +113,26 @@ impl Editor {
     /// 序号，`doc` 不存在时返回 `None`。
     pub fn adopt_tab(&mut self, doc: DocumentId, from: PaneId) -> Option<usize> {
         let index = self.index_of(doc)?;
-        Some(self.bring_from(index, Some(from)))
+        let already_here = index < self.tab_count();
+        let pinned = !already_here && self.pane_has_pin(from, doc);
+        let index = self.bring_from(index, Some(from));
+        if pinned {
+            let target = self.pinned_tab_count();
+            self.set_tab_pinned(index, true);
+            Some(target)
+        } else {
+            Some(index)
+        }
+    }
+
+    fn pane_has_pin(&self, pane: PaneId, doc: DocumentId) -> bool {
+        if pane == self.panes.focused {
+            self.tabs()[..self.panes.pinned].iter().any(|d| d.id == doc)
+        } else {
+            self.panes
+                .other(pane)
+                .is_some_and(|p| p.tabs[..p.pinned].contains(&doc))
+        }
     }
 
     fn bring_from(&mut self, index: usize, from: Option<PaneId>) -> usize {
@@ -158,6 +181,9 @@ impl Editor {
             return;
         };
         other.tabs.remove(slot);
+        if slot < other.pinned {
+            other.pinned -= 1;
+        }
         if other.active == Some(doc) {
             other.active = other.tabs.get(slot).or(other.tabs.last()).copied();
         }
@@ -174,12 +200,12 @@ impl Editor {
     pub fn unsplit(&mut self) {
         let others = std::mem::take(&mut self.panes.others);
         for pane in &others {
-            for id in &pane.tabs {
-                if let Some(index) = self.index_of(*id).filter(|&i| i >= self.panes.shown) {
-                    let mut doc = self.documents.remove(index);
-                    doc.show_in(self.panes.focused, Some(pane.id));
-                    self.documents.insert(self.panes.shown, doc);
-                    self.panes.shown += 1;
+            for (slot, &id) in pane.tabs.iter().enumerate() {
+                if let Some(index) = self.index_of(id) {
+                    let index = self.bring_from(index, Some(pane.id));
+                    if slot < pane.pinned {
+                        self.set_tab_pinned(index, true);
+                    }
                 }
             }
         }
@@ -199,7 +225,15 @@ impl Editor {
         let mut panes: Vec<PaneTabs> = (panes.into_iter())
             .filter(|p| ids.contains(&p.id))
             .map(|mut p| {
-                p.tabs.retain(|id| self.index_of(*id).is_some());
+                let mut index = 0;
+                let mut pinned = 0;
+                p.tabs.retain(|id| {
+                    let keep = self.index_of(*id).is_some();
+                    pinned += usize::from(keep && index < p.pinned);
+                    index += 1;
+                    keep
+                });
+                p.pinned = pinned;
                 p
             })
             .filter(|p| !p.tabs.is_empty())

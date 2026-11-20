@@ -1184,3 +1184,49 @@ fn new_url_file_validates_the_form_and_opens_the_preview() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn pinned_tabs_lead_the_current_pane_and_survive_session_restore() {
+    use crate::app::input::context_menu::MenuCommand;
+    use crate::keymap::Action;
+    use winc_editor::panes::Axis;
+
+    let dir = search_folder("pinned-tabs");
+    let mut app = app_with(&dir, false);
+    for name in ["a.txt", "short.rs", "Cargo.toml"] {
+        app.open_path(&dir.join(name));
+    }
+    paint(&mut app);
+    let point = tab_point(&app, 2);
+    app.on_mouse_move(point.0, point.1);
+    app.on_mouse_down(MouseButton::Right);
+    app.on_mouse_up(MouseButton::Right);
+    app.run_menu_command(MenuCommand::PinTab(true));
+    assert_eq!(names(&app), ["Cargo.toml", "a.txt", "short.rs"]);
+    assert_eq!(app.editor.active, Some(0));
+
+    assert!(app.run_action(Action::FocusTab2));
+    assert_eq!(app.editor.active().unwrap().name(), "a.txt");
+    assert!(app.run_action(Action::FocusTab9));
+    assert_eq!(app.editor.active().unwrap().name(), "a.txt");
+    let first = app.editor.panes.focused;
+    app.split_editor(Axis::Row);
+    assert_eq!(app.editor.pinned_tab_count(), 0);
+    assert!(app.run_action(Action::FocusTab2));
+    assert_eq!(app.editor.active().unwrap().name(), "a.txt");
+    app.focus_pane(first);
+    assert_eq!(app.editor.pinned_tab_count(), 1);
+
+    app.remember_session();
+    let root = app.editor.root().unwrap();
+    let session = app.state.session_for(root).unwrap();
+    let mut restored = winc_editor::Editor::default();
+    crate::app::lifecycle::backup::restore_tabs(&mut restored, Some(session), None);
+    assert_eq!(restored.pinned_tab_count(), 1);
+    assert_eq!(restored.tabs()[0].name(), "Cargo.toml");
+    restored.set_tab_pinned(0, false);
+    restored.move_document(0, 2);
+    assert_eq!(restored.tabs()[2].name(), "Cargo.toml");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

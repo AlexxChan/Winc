@@ -19,6 +19,7 @@ pub(super) mod loading;
 pub(super) mod outline;
 pub(crate) mod panes;
 pub(crate) mod picker;
+mod pinned_tabs;
 pub(super) mod recent;
 pub(super) mod session;
 pub(super) mod tab_drag;

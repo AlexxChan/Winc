@@ -130,6 +130,8 @@ pub enum MenuCommand {
     CompareFiles,
     Close,
     CloseOthers,
+    /// 固定或取消固定当前标签。
+    PinTab(bool),
     CloseRight,
     CloseLeft,
     /// 关闭所有没有未保存修改的标签。
@@ -543,6 +545,8 @@ impl MenuCommand {
             MenuCommand::Download => t!("menu-download"),
             MenuCommand::Close => t!("common-close"),
             MenuCommand::CloseOthers => t!("cmd-close-other-tabs"),
+            MenuCommand::PinTab(true) => t!("menu-pin-tab"),
+            MenuCommand::PinTab(false) => t!("menu-unpin-tab"),
             MenuCommand::SplitRight => t!("cmd-split-right"),
             MenuCommand::SplitDown => t!("cmd-split-down"),
             MenuCommand::MoveToSplitRight => t!("cmd-move-to-split-right"),

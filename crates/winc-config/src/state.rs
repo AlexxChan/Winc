@@ -1168,6 +1168,8 @@ pub enum PaneNode {
 pub struct SessionPane {
     /// 标签，按标签栏中的顺序。
     pub tabs: Vec<usize>,
+    /// 标签栏开头固定的标签个数。
+    pub pinned: usize,
     /// 当前标签。
     pub active: Option<usize>,
 }
@@ -1191,6 +1193,7 @@ fn read_panes(value: &Json) -> Option<SessionPanes> {
                 .collect();
             Some(SessionPane {
                 tabs,
+                pinned: pane.get("pinned").and_then(index).unwrap_or(0),
                 active: pane.get("active").and_then(index),
             })
         })
@@ -1228,6 +1231,9 @@ fn panes_json(panes: &SessionPanes) -> Json {
     let pane = |p: &SessionPane| {
         let tabs = p.tabs.iter().map(|&t| Json::Number(t as f64)).collect();
         let mut items = vec![("tabs", Json::Array(tabs))];
+        if p.pinned > 0 {
+            items.push(("pinned", Json::Number(p.pinned as f64)));
+        }
         if let Some(active) = p.active {
             items.push(("active", Json::Number(active as f64)));
         }

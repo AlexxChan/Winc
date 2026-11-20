@@ -206,3 +206,6 @@ menu-hex-copy-text = 按文字复制
 menu-hex-go-to = 转到偏移…
 
 menu-new-web-link = 新建 URL 文件…
+
+menu-pin-tab = 固定页签
+menu-unpin-tab = 取消固定页签

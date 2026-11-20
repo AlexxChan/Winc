@@ -39,6 +39,15 @@ pub enum Action {
     ReopenClosed,
     NextTab,
     PreviousTab,
+    FocusTab1,
+    FocusTab2,
+    FocusTab3,
+    FocusTab4,
+    FocusTab5,
+    FocusTab6,
+    FocusTab7,
+    FocusTab8,
+    FocusTab9,
     SplitRight,
     SplitDown,
     MoveToSplitRight,
@@ -309,6 +318,22 @@ pub enum Module {
 }
 
 impl Action {
+    /// 返回编号切换命令对应的标签下标（从 0 起）。
+    pub fn numbered_tab(self) -> Option<usize> {
+        match self {
+            Self::FocusTab1 => Some(0),
+            Self::FocusTab2 => Some(1),
+            Self::FocusTab3 => Some(2),
+            Self::FocusTab4 => Some(3),
+            Self::FocusTab5 => Some(4),
+            Self::FocusTab6 => Some(5),
+            Self::FocusTab7 => Some(6),
+            Self::FocusTab8 => Some(7),
+            Self::FocusTab9 => Some(8),
+            _ => None,
+        }
+    }
+
     /// 按显示顺序聚焦第 1 至第 9 个终端的命令，供数字键绑定和编号查询共用。
     pub const TERMINAL_FOCUS: [Self; 9] = [
         Self::FocusTerminal1,
@@ -361,6 +386,15 @@ impl Action {
             ReopenClosed => t!("cmd-reopen-closed"),
             NextTab => t!("cmd-next-tab"),
             PreviousTab => t!("cmd-previous-tab"),
+            FocusTab1 => t!("cmd-focus-tab-1"),
+            FocusTab2 => t!("cmd-focus-tab-2"),
+            FocusTab3 => t!("cmd-focus-tab-3"),
+            FocusTab4 => t!("cmd-focus-tab-4"),
+            FocusTab5 => t!("cmd-focus-tab-5"),
+            FocusTab6 => t!("cmd-focus-tab-6"),
+            FocusTab7 => t!("cmd-focus-tab-7"),
+            FocusTab8 => t!("cmd-focus-tab-8"),
+            FocusTab9 => t!("cmd-focus-tab-9"),
             SplitRight => t!("cmd-split-right"),
             SplitDown => t!("cmd-split-down"),
             MoveToSplitRight => t!("cmd-move-to-split-right"),
@@ -625,6 +659,15 @@ impl Action {
             ReopenClosed => "Reopen Closed Editor",
             NextTab => "Open Next Editor",
             PreviousTab => "Open Previous Editor",
+            FocusTab1 => "Switch to Tab 1",
+            FocusTab2 => "Switch to Tab 2",
+            FocusTab3 => "Switch to Tab 3",
+            FocusTab4 => "Switch to Tab 4",
+            FocusTab5 => "Switch to Tab 5",
+            FocusTab6 => "Switch to Tab 6",
+            FocusTab7 => "Switch to Tab 7",
+            FocusTab8 => "Switch to Tab 8",
+            FocusTab9 => "Switch to Tab 9",
             SplitRight => "Split Editor Right",
             SplitDown => "Split Editor Down",
             MoveToSplitRight => "Move Editor into Right Split",
@@ -857,9 +900,10 @@ impl Action {
             | UninstallShellCommand => Group::General,
             NewFile | OpenFile | OpenFolder | AddFolder | RemoteConnect | RemoteDisconnect
             | Save | SaveAs | CloseTab | CloseOtherTabs | CloseAllTabs | ReopenClosed | NextTab
-            | PreviousTab | CloseFolder | CloseWindow | CopyPath | CopyRelativePath
-            | RevealInFinder | CopyActivePath | CopyKeyPath | RevealActiveFile | OpenInTerminal
-            | Quit => Group::File,
+            | PreviousTab | FocusTab1 | FocusTab2 | FocusTab3 | FocusTab4 | FocusTab5
+            | FocusTab6 | FocusTab7 | FocusTab8 | FocusTab9 | CloseFolder | CloseWindow
+            | CopyPath | CopyRelativePath | RevealInFinder | CopyActivePath | CopyKeyPath
+            | RevealActiveFile | OpenInTerminal | Quit => Group::File,
             NewWindow | OpenRecent | CopyReference | CopyAbsoluteReference => Group::File,
             Undo
             | Redo
@@ -1273,6 +1317,15 @@ pub const ACTIONS: &[Action] = {
         ReopenClosed,
         NextTab,
         PreviousTab,
+        FocusTab1,
+        FocusTab2,
+        FocusTab3,
+        FocusTab4,
+        FocusTab5,
+        FocusTab6,
+        FocusTab7,
+        FocusTab8,
+        FocusTab9,
         SplitRight,
         SplitDown,
         MoveToSplitRight,

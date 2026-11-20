@@ -537,6 +537,11 @@ pub fn alert(
 ///
 /// 无法表示的键（如小键盘键）返回 `None`。
 pub fn key_equivalent(stroke: crate::keymap::Stroke) -> Option<(String, usize)> {
+    let (key, mods) = key_equivalent_char(stroke)?;
+    Some((key.to_string(), mods))
+}
+
+pub(super) fn key_equivalent_char(stroke: crate::keymap::Stroke) -> Option<(char, usize)> {
     use crate::keymap::{KeyCode, Mods};
 
     // 功能键使用 AppKit 定义在 Unicode 私有区的字符（如 `NSUpArrowFunctionKey` 为 U+F700）。
@@ -571,7 +576,7 @@ pub fn key_equivalent(stroke: crate::keymap::Stroke) -> Option<(String, usize)> 
             mods |= mask;
         }
     }
-    Some((key.to_string(), mods))
+    Some((key, mods))
 }
 
 #[cfg(test)]

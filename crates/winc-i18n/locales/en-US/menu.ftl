@@ -212,3 +212,6 @@ menu-hex-copy-text = Copy as Text
 menu-hex-go-to = Go to Offset…
 
 menu-new-web-link = New URL File…
+
+menu-pin-tab = Pin Tab
+menu-unpin-tab = Unpin Tab

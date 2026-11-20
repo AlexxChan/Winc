@@ -154,6 +154,7 @@ fn restoring_drops_closed_documents_and_empty_panes() {
     let tabs = |id, tabs: &[u64], active| PaneTabs {
         id: PaneId(id),
         tabs: tabs.iter().map(|&t| crate::DocumentId(t)).collect(),
+        pinned: 0,
         active: Some(crate::DocumentId(active)),
     };
     let panes = vec![tabs(4, &[1, 2], 2), tabs(5, &[9], 9), tabs(6, &[3], 3)];
@@ -239,4 +240,33 @@ fn switching_panes_leaves_documents_shown_in_one_pane_alone() {
     assert_eq!(caret(only_left), 15);
     // 两边都开着的第一个文档各有一份。
     assert!(!editor.documents[0].parked.is_empty());
+}
+
+#[test]
+fn pinned_tabs_stay_at_the_front_when_reordered_moved_or_closed() {
+    let mut editor = Editor::default();
+    for _ in 0..3 {
+        editor.new_untitled();
+    }
+    let pinned = editor.active().unwrap().id;
+    editor.set_tab_pinned(2, true);
+    assert_eq!(ids(&editor), [3, 1, 2]);
+    assert_eq!(editor.active, Some(0));
+    editor.move_document(0, 2);
+    editor.move_document(2, 0);
+    assert_eq!(ids(&editor), [3, 1, 2]);
+
+    let original = editor.panes.focused;
+    editor.active = Some(1);
+    editor.split(Axis::Row).unwrap();
+    let index = editor.adopt_tab(pinned, original).unwrap();
+    assert_eq!(index, 0);
+    assert_eq!(ids(&editor), [3, 1]);
+    editor.remove_from_pane(original, pinned);
+    assert_eq!(editor.pane_pinned_tab_count(original), 0);
+    editor.unsplit();
+    assert_eq!(ids(&editor), [3, 1, 2]);
+    editor.close(0);
+    assert_eq!(editor.pinned_tab_count(), 0);
+    assert_eq!(ids(&editor), [1, 2]);
 }
