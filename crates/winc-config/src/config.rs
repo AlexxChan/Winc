@@ -34,7 +34,8 @@ pub struct Config {
     ///
     /// 可用范围见 [`Config::ZOOM_RANGE`]。
     pub ui_zoom: Option<u16>,
-    /// 全部文字的字重，默认为 400（各字体自身的字重）；范围见 [`Config::FONT_WEIGHT_RANGE`]。
+    /// 界面和编辑区文字的字重，默认为 400（各字体自身的字重）；范围见
+    /// [`Config::FONT_WEIGHT_RANGE`]。终端没有设置 `terminal.fontWeight` 时也用它。
     pub ui_font_weight: Option<u16>,
     /// 窗口背景图片的路径；没写时没有背景图。
     pub ui_background_image: Option<String>,
@@ -111,6 +112,23 @@ pub struct Config {
     /// Markdown 预览是否显示行号，默认为是：可编辑的预览在左侧写原文行号，其余预览在代码块中
     /// 写从 1 起的行号。
     pub markdown_line_numbers: Option<bool>,
+    /// Markdown 文件的源代码是否也使用写作快捷键（标题、列表、链接等），默认为是；可编辑的
+    /// 预览总是使用。
+    pub markdown_shortcuts: Option<bool>,
+    /// 编辑 Markdown 时是否淡化光标所在段落以外的文字（专注模式），默认为否。
+    pub markdown_focus: Option<bool>,
+    /// 编辑 Markdown 时是否让光标所在的行停在编辑区中间（打字机模式），默认为否。
+    pub markdown_typewriter: Option<bool>,
+    /// 可编辑的预览中用鼠标选中文字后是否显示格式工具栏，默认为是。
+    pub markdown_selection_toolbar: Option<bool>,
+    /// 编译 LaTeX 的程序：完整路径或 `PATH` 里的程序名；未设置时自动查找。
+    pub latex_path: Option<String>,
+    /// 粘贴、拖入 Markdown 的图片的目录，相对文档所在的目录，`${filename}` 表示文档主名；未设置
+    /// 时为文档所在的目录。
+    pub markdown_image_folder: Option<String>,
+    /// 粘贴图片的文件名（不含扩展名），`${filename}` 表示文档主名，`${date}` 表示粘贴时刻，
+    /// 未设置时为 `image`。
+    pub markdown_image_name: Option<String>,
     /// 是否定时检查更新（启动后 5 秒、之后每天一次），默认为是。
     ///
     /// 关闭后仍可从菜单「检查更新…」手动检查。
@@ -164,6 +182,10 @@ pub struct Config {
     ///
     /// 可用范围同 [`Config::EDITOR_SIZE_RANGE`]。
     pub terminal_size: Option<f32>,
+    /// 终端文字的字重；未设置时跟随全局字重（[`Config::ui_font_weight`]）。
+    ///
+    /// 可用范围见 [`Config::FONT_WEIGHT_RANGE`]。
+    pub terminal_font_weight: Option<u16>,
     /// 终端回滚缓冲的行数。
     ///
     /// 可用范围见 [`Config::SCROLLBACK_RANGE`]，默认 10000 行。
@@ -239,6 +261,8 @@ pub struct Config {
     pub git_path: Option<String>,
     /// 点击工作树时在哪个窗口打开它，默认每次询问。
     pub git_open_worktree: Option<WorktreeOpen>,
+    /// 拉取、同步时怎样并入上游的提交，默认按 Git 的配置。
+    pub git_pull: Option<PullMode>,
     /// 新建工作树时复制过去的被忽略的文件（gitignore 写法的 glob，如 `.env*`），默认不复制。
     pub git_worktree_copy: Vec<String>,
     /// 保存时先格式化，默认为否。
@@ -339,6 +363,32 @@ pub enum FolderDrop {
 impl FolderDrop {
     /// 全部取值，按设置菜单中的顺序排列。
     pub const ALL: [Self; 3] = [Self::Ask, Self::Add, Self::Open];
+}
+
+/// 拉取当前分支时怎样并入上游的提交。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PullMode {
+    /// 按 Git 的配置（`branch.<分支>.rebase`、`pull.rebase`），都没有配置时合并。
+    #[default]
+    Config,
+    /// 合并（`git pull --no-rebase`）。
+    Merge,
+    /// 把本地提交变基到上游之上（`git pull --rebase`）。
+    Rebase,
+}
+
+impl PullMode {
+    /// 全部取值，按设置菜单中的顺序排列。
+    pub const ALL: [Self; 3] = [Self::Config, Self::Merge, Self::Rebase];
+
+    /// 是否变基；按 Git 配置时为 `None`。
+    pub fn rebase(self) -> Option<bool> {
+        match self {
+            Self::Config => None,
+            Self::Merge => Some(false),
+            Self::Rebase => Some(true),
+        }
+    }
 }
 
 /// 点击工作树时在哪个窗口打开它。

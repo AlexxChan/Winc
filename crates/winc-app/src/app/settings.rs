@@ -7,8 +7,9 @@ mod adopt;
 mod card;
 mod formatters;
 pub(super) mod shortcuts;
+mod stepper;
 
-use std::ops::RangeInclusive;
+use stepper::step;
 
 use winc_editor::format::{
     Auto, FormatError, PRESETS, Plan, Program, Task, knows_how_to_install, presets,
@@ -173,18 +174,6 @@ fn font_error(value: &Option<String>) -> Option<String> {
 ///
 /// 100% 附近每档 10%，便于微调；更大的倍数每档 25%，较少几次即可放大到上限。
 pub(crate) const ZOOM_STEPS: [u16; 9] = [70, 80, 90, 100, 110, 125, 150, 175, 200];
-
-/// 设置页中背景图片不透明度每次调整的量（百分比）。
-const OPACITY_STEP: f32 = 5.0;
-
-/// 设置页中字重每次调整的量。
-const FONT_WEIGHT_STEP: u16 = 100;
-
-/// 把 `value` 加 1（`up` 为 `true`）或减 1，结果限制在 `range` 之内。
-fn step(value: f32, up: bool, range: RangeInclusive<f32>) -> f32 {
-    let next = if up { value + 1.0 } else { value - 1.0 };
-    next.clamp(*range.start(), *range.end())
-}
 
 impl App {
     /// 打开设置浮层；已经打开时不处理。
@@ -752,6 +741,12 @@ impl App {
             Setting::PreviewOnClick => self.config.preview_on_click == Some(true),
             Setting::RemoteImages => self.config.markdown_remote_images != Some(false),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers != Some(false),
+            Setting::MarkdownShortcuts => self.config.markdown_shortcuts != Some(false),
+            Setting::MarkdownFocus => self.config.markdown_focus == Some(true),
+            Setting::MarkdownTypewriter => self.config.markdown_typewriter == Some(true),
+            Setting::MarkdownSelectionToolbar => {
+                self.config.markdown_selection_toolbar != Some(false)
+            }
             Setting::CheckUpdates => self.config.update_auto_check != Some(false),
             Setting::SystemTitleBar => self.config.ui_native_title_bar == Some(true),
             Setting::GitModule => self.git_enabled(),
@@ -818,6 +813,10 @@ impl App {
             Setting::PreviewOnClick => self.config.preview_on_click = Some(on),
             Setting::RemoteImages => self.config.markdown_remote_images = Some(on),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers = Some(on),
+            Setting::MarkdownShortcuts => self.config.markdown_shortcuts = Some(on),
+            Setting::MarkdownFocus => self.config.markdown_focus = Some(on),
+            Setting::MarkdownTypewriter => self.config.markdown_typewriter = Some(on),
+            Setting::MarkdownSelectionToolbar => self.config.markdown_selection_toolbar = Some(on),
             Setting::CheckUpdates => self.config.update_auto_check = Some(on),
             Setting::SystemTitleBar => self.config.ui_native_title_bar = Some(on),
             Setting::GitModule => self.config.git_enabled = Some(on),
@@ -922,6 +921,7 @@ impl App {
             Some((task, id)) => task_commands(&self.config, task).get(id).cloned(),
             None if setting == Setting::TerminalShell => self.config.terminal_shell.clone(),
             None if setting == Setting::GitPath => self.config.git_path.clone(),
+            None if setting == Setting::LatexPath => self.config.latex_path.clone(),
             None => self.font_setting(setting).clone(),
         };
         let mut field = TextField::default();
@@ -1041,6 +1041,13 @@ impl App {
                 self.settings.error = None;
                 self.focus = Focus::Settings;
                 self.set_git_path(value);
+            }
+            None if setting == Setting::LatexPath => {
+                self.settings.editing = None;
+                self.settings.editing_original = None;
+                self.settings.error = None;
+                self.focus = Focus::Settings;
+                self.set_latex_path(value);
             }
             None => self.settings_commit_font(setting, value),
         }
@@ -1201,92 +1208,6 @@ impl App {
         self.save_config();
     }
 
-    /// 返回数值设置当前的显示值，以及是否已到范围的下限、上限（到限的一侧按钮变淡）。
-    pub(crate) fn setting_value(&self, setting: Setting) -> (String, bool, bool) {
-        let (value, range) = match setting {
-            Setting::EditorSize => (
-                self.config.editor_size.unwrap_or(CODE_FONT),
-                Config::EDITOR_SIZE_RANGE,
-            ),
-            Setting::UiSize => (
-                self.config.ui_size.unwrap_or(UI_FONT),
-                Config::UI_SIZE_RANGE,
-            ),
-            Setting::FontWeight => (f32::from(self.font_weight()), Config::FONT_WEIGHT_RANGE),
-            Setting::BackgroundOpacity => (
-                (self.config.ui_background_opacity).unwrap_or(Config::BACKGROUND_OPACITY),
-                Config::BACKGROUND_OPACITY_RANGE,
-            ),
-            Setting::TerminalSize => (
-                ViewFonts::of(&self.config).terminal,
-                Config::EDITOR_SIZE_RANGE,
-            ),
-            Setting::TabWidth => (
-                self.config.tab_width.unwrap_or(self.editor.tab_width) as f32,
-                Config::TAB_WIDTH_RANGE,
-            ),
-            _ => return (String::new(), true, true),
-        };
-
-        (
-            format!("{value:.0}"),
-            value <= *range.start(),
-            value >= *range.end(),
-        )
-    }
-
-    /// 对字号、Tab 宽度这类数值设置加一（`up` 为 `true`）或减一，并写回配置。
-    pub(super) fn settings_adjust(&mut self, setting: Setting, up: bool) {
-        match setting {
-            Setting::EditorSize => {
-                let current = self.config.editor_size.unwrap_or(CODE_FONT);
-                self.config.editor_size = Some(step(current, up, Config::EDITOR_SIZE_RANGE));
-                self.apply_fonts().ok();
-            }
-            Setting::UiSize => {
-                let current = self.config.ui_size.unwrap_or(UI_FONT);
-                self.config.ui_size = Some(step(current, up, Config::UI_SIZE_RANGE));
-                self.apply_fonts().ok();
-            }
-            // 配置中的值不在档位上时，移到该方向上最近的一档。
-            Setting::FontWeight => {
-                let (current, range) = (self.font_weight(), Config::FONT_WEIGHT_RANGE);
-                let next = if up {
-                    (current / FONT_WEIGHT_STEP + 1) * FONT_WEIGHT_STEP
-                } else {
-                    current.saturating_sub(1) / FONT_WEIGHT_STEP * FONT_WEIGHT_STEP
-                };
-                let next = next.clamp(*range.start() as u16, *range.end() as u16);
-                self.config.ui_font_weight = (next != Config::FONT_WEIGHT).then_some(next);
-                self.apply_fonts().ok();
-            }
-            Setting::BackgroundOpacity => {
-                let range = Config::BACKGROUND_OPACITY_RANGE;
-                let current =
-                    (self.config.ui_background_opacity).unwrap_or(Config::BACKGROUND_OPACITY);
-                let next = current + if up { OPACITY_STEP } else { -OPACITY_STEP };
-                self.config.ui_background_opacity = Some(next.clamp(*range.start(), *range.end()));
-            }
-            // 只改字号，无需重新加载字体。
-            Setting::TerminalSize => {
-                let current = ViewFonts::of(&self.config).terminal;
-                self.config.terminal_size = Some(step(current, up, Config::EDITOR_SIZE_RANGE));
-                self.apply_font_sizes();
-            }
-            Setting::TabWidth => {
-                let current = self.config.tab_width.unwrap_or(self.editor.tab_width);
-                let next = step(current as f32, up, Config::TAB_WIDTH_RANGE) as usize;
-                self.config.tab_width = Some(next);
-                self.editor.tab_width = next;
-                self.ensure_caret_visible();
-            }
-            _ => return,
-        }
-
-        self.save_config();
-        self.request_redraw();
-    }
-
     /// 选中深色（`dark`）或浅色主题列表里的第 `index` 个并记住。
     ///
     /// 外观固定为另一种时切过去，选中后立刻生效；跟随系统时只换该外观的主题，当前不是那种外观时
@@ -1359,9 +1280,28 @@ impl App {
         self.request_redraw();
     }
 
+    /// 设置编译 LaTeX 的程序，`None` 表示自动查找。
+    pub(in crate::app) fn set_latex_path(&mut self, path: Option<String>) {
+        if self.config.latex_path == path {
+            return;
+        }
+        self.config.latex_path = path;
+        self.save_config();
+        self.preview.latex.forget_tool();
+        self.find_latex_tool();
+        self.request_redraw();
+    }
+
     /// 设置点击工作树时在哪个窗口打开它。
     pub(in crate::app) fn set_open_worktree(&mut self, choice: winc_config::WorktreeOpen) {
         self.config.git_open_worktree = Some(choice);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设置拉取、同步时合并还是变基。
+    pub(in crate::app) fn set_pull_mode(&mut self, choice: winc_config::PullMode) {
+        self.config.git_pull = Some(choice);
         self.save_config();
         self.request_redraw();
     }

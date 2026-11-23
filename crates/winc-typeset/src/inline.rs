@@ -142,7 +142,12 @@ impl Cx<'_, '_> {
         };
         let path = (self.image_path)(url)?;
         let (width, height) = match self.images.get(&path) {
-            Some(ImageSlot::Ready { width, height, .. }) => (*width, *height),
+            Some(ImageSlot::Ready {
+                width,
+                height,
+                density,
+                ..
+            }) => (*width / (*density).max(1), *height / (*density).max(1)),
             Some(ImageSlot::Failed) => return None,
             Some(ImageSlot::Loading) => return Some((path, 0.0, 0.0)),
             None => {
@@ -161,11 +166,12 @@ impl Cx<'_, '_> {
             Length::Percent(_) => None,
         });
         // HTML 写了宽或高时按它，只写其中一项时另一项按比例计算。
+        let zoom = image.zoom.map_or(1.0, |z| z as f32 / 100.0);
         let (w, h) = match (width, image.height) {
             (Some(ww), Some(hh)) => (ww as f32, hh as f32),
             (Some(ww), None) => (ww as f32, h * ww as f32 / w),
             (None, Some(hh)) => (w * hh as f32 / h, hh as f32),
-            (None, None) => (w, h),
+            (None, None) => (w * zoom, h * zoom),
         };
         // 不超过一行的宽度，按比例缩小。
         let fit = (room / w).min(1.0);
@@ -395,7 +401,16 @@ impl Cx<'_, '_> {
             let above = (ascent + half).max(image_h);
             let below = (descent + half).max(math_below);
             let baseline = top + above;
-            first_baseline.get_or_insert(baseline);
+            // 只有图片的一行，列表记号的顶端与图片的顶端对齐。
+            let text = atoms
+                .iter()
+                .any(|a| !a.space && matches!(a.kind, AtomKind::Char(_) | AtomKind::Math { .. }));
+            let tall = !text && image_h > ascent + half;
+            first_baseline.get_or_insert(if tall {
+                top + main.cap_height
+            } else {
+                baseline
+            });
             let height = above + below;
 
             let used: f32 = atoms
@@ -625,10 +640,10 @@ struct Pending {
     next: u32,
 }
 
-/// 攒着的一段文字（同一样式、中间没有图片）推成一项；只有空格时不画（块文字里仍然有）。
+/// 攒着的一段文字（同一样式、中间没有图片）推成一项；没有原文位置的空格不画（块文字里仍然有）。
 fn flush_text(out: &mut Vec<Item>, text: &mut Pending, baseline: f32, st: RunStyle) {
     let pending = std::mem::take(text);
-    if pending.text.trim_end().is_empty() {
+    if pending.text.trim_end().is_empty() && pending.source.is_none() {
         return;
     }
     out.push(Item::Text {

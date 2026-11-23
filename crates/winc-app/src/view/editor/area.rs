@@ -5,6 +5,8 @@
 mod gutter;
 mod line;
 
+pub(in crate::view) use gutter::{blame_ages, draw_blame_cell};
+
 use winc_core::diff::LineHunk;
 use winc_core::text::Columns;
 use winc_core::wrap::Breaks;
@@ -95,10 +97,7 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
     let blame_w = app.blame_width();
     let blame = (blame_w > 0.0).then(|| app.blame_of(id)).flatten();
     // 提交时间的范围：最旧的提交色条最淡，最新的最深。
-    let ages = blame.as_ref().map(|b| {
-        let times = b.commits.iter().filter(|c| !c.uncommitted).map(|c| c.time);
-        (times.clone().min().unwrap_or(0), times.max().unwrap_or(0))
-    });
+    let ages = blame.as_deref().map(gutter::blame_ages);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
@@ -211,6 +210,7 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
             now,
             blame_hover,
             line_blame,
+            problems: app.latex_problem_lines(id),
         };
 
         screen.draw_conflict_tints(frame, &conflicts);
@@ -225,6 +225,11 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
             let h = m.rows.len() as f32 * lh - hidden;
             Rect::new(layout.editor.x, top, layout.editor.w, h.max(0.0))
         });
+        // 专注模式：光标所在段落以外的行画得淡一些。
+        let focus = (app.markdown_focus() && app.focus == Focus::Editor)
+            .then(|| text.rope())
+            .flatten()
+            .map(|rope| crate::app::preview::markdown::paragraph_lines(rope, doc.selection.head));
         // 每一段都从行首的高亮状态开始绘制：精确状态，或尚未推算到时的近似状态。
         for (range, start) in segments.iter().zip(&states) {
             let mut state = start.unwrap_or(LineState::Normal);
@@ -238,10 +243,16 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
                 let mut draw = |frame: &mut Frame<'_>| {
                     screen.draw_line(frame, &mut scratch, line, line_start, content, &mut state)
                 };
-                match curtain.filter(|_| screen.in_curtain(line)) {
-                    Some(curtain) => frame.within(curtain, draw),
-                    None => draw(frame),
-                }
+                let opacity = match focus {
+                    Some((first, last)) if line < first || line > last => FOCUS_DIM,
+                    _ => 1.0,
+                };
+                frame.with_opacity(opacity, |frame| {
+                    match curtain.filter(|_| screen.in_curtain(line)) {
+                        Some(curtain) => frame.within(curtain, draw),
+                        None => draw(frame),
+                    }
+                });
                 ControlFlow::Continue(())
             });
         }
@@ -335,6 +346,8 @@ struct Screen<'a> {
     blame_hover: Option<u32>,
     /// 当前行追溯：光标所在的行和要写在行尾的说明。
     line_blame: Option<(usize, String)>,
+    /// LaTeX 编译出错的行（从 0 起，从小到大）。
+    problems: Vec<usize>,
 }
 
 /// 行尾可点击的区域及其所在的行。

@@ -1,5 +1,6 @@
 //! 弹出菜单：右键点中的是什么、各项的文字和勾选、交给系统菜单显示。
 
+use winc_editor::git::Ref;
 use winc_i18n::t;
 
 use super::*;
@@ -165,6 +166,8 @@ impl App {
             MenuTarget::BranchOps(index)
         } else if let Some(oid) = self.log_context_target(x, y) {
             MenuTarget::LogCommit(oid)
+        } else if let Some(id) = self.diff_gutter_at(x, y) {
+            MenuTarget::DiffGutter(id)
         } else if let Some((id, right)) = self.diff_context_target(x, y) {
             MenuTarget::Diff(id, right)
         } else if let Some(id) = self.terminal_tab_context_target(x, y) {
@@ -214,11 +217,9 @@ impl App {
     ///
     /// 点击目录或组标题时选中其下的各个文件，返回第一个文件的路径。
     fn commit_context_target(&mut self, x: f32, y: f32) -> Option<PathBuf> {
-        // 历史提交的文件列表只能查看：其中的文件不在工作区的状态里，不提供修改工作区的菜单。
         if !self.panels.sidebar.visible
             || self.panels.sidebar.view != SidebarView::Commit
             || self.git.commit.hits_generation != self.git.generation
-            || self.log_diff_tree().is_some()
         {
             return None;
         }
@@ -337,6 +338,10 @@ impl App {
     ///
     /// 目标文档已不存在时不弹出。
     pub(in crate::app) fn open_context_menu(&mut self, target: MenuTarget, at: (f32, f32)) {
+        // 提交菜单里的操作都在日志所在的仓库里做：先换到这个仓库，菜单按它的分支列出。
+        if matches!(target, MenuTarget::LogCommit(_)) {
+            self.follow_log_root();
+        }
         let entries = match &target {
             &MenuTarget::AddLanguage(task) => {
                 let listed = match task {
@@ -353,6 +358,9 @@ impl App {
             MenuTarget::Whitespace => whitespace_menu(),
             MenuTarget::VimClipboard => vim_clipboard_menu(),
             MenuTarget::OpenWorktree => open_worktree_menu(),
+            MenuTarget::PullMode => (0..winc_config::PullMode::ALL.len())
+                .map(|i| MenuEntry::Item(MenuCommand::PullMode(i), true))
+                .collect(),
             MenuTarget::DropFolder => (0..winc_config::FolderDrop::ALL.len())
                 .map(|i| MenuEntry::Item(MenuCommand::DropFolder(i), true))
                 .collect(),
@@ -467,9 +475,29 @@ impl App {
                     MenuEntry::Item(MenuCommand::Cut, selected),
                     MenuEntry::Item(MenuCommand::Copy, selected),
                     MenuEntry::Item(MenuCommand::Paste, true),
+                    MenuEntry::Item(MenuCommand::PastePlain, true),
                     MenuEntry::Separator,
                     MenuEntry::Item(MenuCommand::SelectAll, true),
                 ];
+                // 右键点击图片时提供「在新标签中打开图片」和「图片大小」，两项同在一组。
+                let (picture, image) = (
+                    self.preview.markdown.menu_picture.is_some(),
+                    self.preview.markdown.menu_image.is_some(),
+                );
+                if picture || image {
+                    menu.push(MenuEntry::Separator);
+                }
+                if picture {
+                    menu.push(MenuEntry::Item(MenuCommand::OpenImage, true));
+                }
+                if image {
+                    use crate::app::preview::markdown::resize::PRESETS;
+                    let sizes = PRESETS.map(|p| MenuEntry::Item(MenuCommand::ImageWidth(p), true));
+                    menu.push(MenuEntry::Submenu(
+                        t!("menu-image-size").into(),
+                        sizes.into(),
+                    ));
+                }
                 // 光标位于表格中时提供「表格」子菜单，集中列出行、列的编辑操作。
                 if let Some(table) = self.live_table_menu() {
                     menu.extend([
@@ -494,6 +522,12 @@ impl App {
                     MenuEntry::Item(MenuCommand::Copy, self.markdown_selected_text().is_some()),
                     MenuEntry::Item(MenuCommand::SelectAll, true),
                 ];
+                if self.preview.markdown.menu_picture.is_some() {
+                    menu.extend([
+                        MenuEntry::Separator,
+                        MenuEntry::Item(MenuCommand::OpenImage, true),
+                    ]);
+                }
                 // docx、EPUB 的阅读视图由转换得到，阅读标签只有排版后的内容：都没有可以显示的
                 // 源代码。
                 let has_source = self
@@ -541,7 +575,14 @@ impl App {
                 if self.editor.active().map(|d| d.id) != Some(id) {
                     return;
                 }
-                diff_menu(right, self.diff_caret_hunk().is_some())
+                let blame = self.diff_blamable();
+                diff_menu(right, self.diff_caret_hunk().is_some(), blame)
+            }
+            &MenuTarget::DiffGutter(id) => {
+                if self.editor.active().map(|d| d.id) != Some(id) || !self.diff_blamable() {
+                    return;
+                }
+                vec![MenuEntry::Item(MenuCommand::ToggleBlame, true)]
             }
             MenuTarget::Tab(id) => {
                 let Some(index) = self.editor.index_of(*id) else {
@@ -676,6 +717,9 @@ impl App {
             MenuTarget::TabList => (0..self.editor.tab_count())
                 .map(|i| MenuEntry::Item(MenuCommand::ShowTab(i), true))
                 .collect(),
+            MenuTarget::LatexProblems => (0..self.latex_problem_count())
+                .map(|i| MenuEntry::Item(MenuCommand::LatexProblem(i), true))
+                .collect(),
             MenuTarget::RunConfigs => (0..self.run.list.len())
                 .map(|i| MenuEntry::Item(MenuCommand::RunSelect(i), true))
                 .chain([
@@ -704,13 +748,28 @@ impl App {
                 let tags: Vec<&str> = (commit.iter().flat_map(|c| &c.refs))
                     .filter_map(crate::app::git::log::menus::tag_name)
                     .collect();
-                let busy = self.git.branch.running.is_some()
-                    || self
-                        .git
-                        .status
-                        .as_ref()
-                        .is_some_and(|s| s.operation.is_some());
-                log_commit_menu(!busy, &self.current_branch_label(), &tags)
+                // 指向这个提交的分支，各自的操作与分支面板中相同；分支列表属于提交视图所在的
+                // 仓库，还没换过去（日志没有仓库）时不列出。
+                let (held, stale) = (self.git.held_branches(), self.git.stale_branches());
+                let all = &self.git.branches;
+                let same = self.active_log_root() == self.git.root.as_deref();
+                let branches = (commit.iter().filter(|_| same).flat_map(|c| &c.refs))
+                    .filter_map(|r| match r {
+                        Ref::Head(name) | Ref::Branch(name) => {
+                            all.iter().position(|b| !b.remote && b.name == *name)
+                        }
+                        Ref::Remote(name) => all.iter().position(|b| b.remote && b.name == *name),
+                        _ => None,
+                    })
+                    .map(|i| {
+                        let running = self.git.branch.running.is_some();
+                        let ops =
+                            crate::app::git::branch::branch_ops(i, all, &held, &stale, running);
+                        (all[i].name.clone(), ops)
+                    })
+                    .collect();
+                let actions = self.log_commit_actions(oid);
+                log_commit_menu(actions, &self.current_branch_label(), branches, &tags)
             }
             MenuTarget::LogColumns => self.log_columns_menu(),
             MenuTarget::LogDate | MenuTarget::LogPath | MenuTarget::LogAuthor => {
@@ -749,7 +808,11 @@ impl App {
         // 菜单上显示的快捷键按菜单弹出的位置取：文件树中取文件树的键位，编辑区中取编辑区的键位。
         let context = match &target {
             MenuTarget::Tree(_) => Context::Tree,
-            MenuTarget::Editor(_) | MenuTarget::Diff(..) | MenuTarget::Markdown => Context::Editor,
+            MenuTarget::Editor(_)
+            | MenuTarget::Diff(..)
+            | MenuTarget::DiffGutter(..)
+            | MenuTarget::Markdown
+            | MenuTarget::LogCommit(_) => Context::Editor,
             MenuTarget::Terminal(_) | MenuTarget::TerminalTab(_) => Context::Terminal,
             MenuTarget::SearchResult(..) => Context::Panel,
             MenuTarget::CommitFile(_) => Context::Changes,
@@ -762,11 +825,13 @@ impl App {
             target,
             MenuTarget::CommitButton
                 | MenuTarget::TabList
+                | MenuTarget::LatexProblems
                 | MenuTarget::Locale
                 | MenuTarget::NamedTheme(_)
                 | MenuTarget::Whitespace
                 | MenuTarget::VimClipboard
                 | MenuTarget::OpenWorktree
+                | MenuTarget::PullMode
                 | MenuTarget::DropFolder
                 | MenuTarget::AutoSave
                 | MenuTarget::Zoom
@@ -784,6 +849,7 @@ impl App {
             MenuTarget::Whitespace => Some(Setting::RenderWhitespace),
             MenuTarget::VimClipboard => Some(Setting::VimClipboard),
             MenuTarget::OpenWorktree => Some(Setting::GitOpenWorktree),
+            MenuTarget::PullMode => Some(Setting::GitPullMode),
             MenuTarget::DropFolder => Some(Setting::DropFolder),
             MenuTarget::AutoSave => Some(Setting::AutoSave),
             MenuTarget::Zoom => Some(Setting::Zoom),
@@ -805,6 +871,7 @@ impl App {
             MenuTarget::BranchOps(_) | MenuTarget::CommitMore => {
                 (self.git.branches.clone(), self.git.stashes.clone())
             }
+            MenuTarget::LogCommit(_) => (self.git.branches.clone(), Vec::new()),
             MenuTarget::StashRow(_) | MenuTarget::StashList => {
                 (Vec::new(), self.git.stashes.clone())
             }
@@ -923,10 +990,11 @@ impl App {
             return current.is_some_and(|c| self.run.list.get(i) == Some(c));
         }
         if command == MenuCommand::ToggleBlame {
-            return self
-                .editor
-                .active()
-                .is_some_and(|d| self.git.blame.is_on(d.id));
+            let doc = self.editor.active();
+            return match doc.and_then(|d| d.diff.as_deref()) {
+                Some(view) => view.blamed.contains(&true),
+                None => doc.is_some_and(|d| self.git.blame.is_on(d.id)),
+            };
         }
         if let MenuCommand::LogColumn(column) = command {
             return self.log_column_shown(column);
@@ -1060,6 +1128,9 @@ impl App {
             MenuCommand::OpenWorktree(i) => {
                 winc_config::WorktreeOpen::ALL.get(i)
                     == Some(&self.config.git_open_worktree.unwrap_or_default())
+            }
+            MenuCommand::PullMode(i) => {
+                winc_config::PullMode::ALL.get(i) == Some(&self.config.git_pull.unwrap_or_default())
             }
             MenuCommand::DropFolder(i) => {
                 winc_config::FolderDrop::ALL.get(i)

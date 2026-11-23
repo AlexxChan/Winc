@@ -117,6 +117,7 @@ impl App {
                 split: preview::images::SplitPreview::default(),
                 markdown: preview::markdown::MarkdownPreview::default(),
                 pdf: preview::pdf::PdfPreview::default(),
+                latex: preview::latex::LatexBuilds::default(),
                 split_share: None,
             },
             motion: crate::app::animation::Motions {
@@ -151,6 +152,7 @@ impl App {
                 pane_glides: Vec::new(),
                 fling: None,
                 wheel: Default::default(),
+                keyed: false,
             },
             jumps: crate::app::editor::Jumps {
                 name_hint: None,

@@ -603,8 +603,6 @@ fn settings_open_from_the_shortcut_without_a_tab() {
 /// `jq`，没有 `ruff`。因此哪些工具能找到，与本机实际安装的工具无关。
 #[cfg(unix)]
 pub(super) fn format_settings_app(name: &str, dark: bool) -> (App, PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = search_folder(name);
     std::fs::write(
         dir.join("pyproject.toml"),
@@ -614,8 +612,7 @@ pub(super) fn format_settings_app(name: &str, dark: bool) -> (App, PathBuf) {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     for tool in ["rustfmt", "gofmt", "jq"] {
-        std::fs::write(bin.join(tool), "#!/bin/sh\ncat\n").unwrap();
-        std::fs::set_permissions(bin.join(tool), std::fs::Permissions::from_mode(0o755)).unwrap();
+        winc_backend::testing::write_script(&bin.join(tool), "#!/bin/sh\ncat\n");
     }
 
     let mut app = app_with(&dir, dark);
@@ -1108,6 +1105,7 @@ fn the_git_page_is_listed_only_when_the_module_is_on() {
         Setting::GitTree,
         Setting::DiffInline,
         Setting::GitInlineBlame,
+        Setting::GitPullMode,
         Setting::GitConfirmPush,
         Setting::GitRememberCredentials,
         Setting::GitAutoFetch,
@@ -1308,4 +1306,28 @@ fn the_window_frame_is_noted_once_resizing_settles() {
     assert_eq!(app.window.frame_due, None);
 
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// 截图：「Git」页，含拉取方式和它的菜单。
+#[test]
+#[ignore = "截图，手动运行"]
+fn shoot_settings_git_page() {
+    let dir = sample_folder("settings-git-shot");
+    let mut app = app_with(&dir.join("short.rs"), false);
+    app.open_settings();
+    app.settings_toggle(Setting::GitModule);
+    app.settings_show_page(SettingsPage::Git);
+    paint(&mut app);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    shoot(&mut app, "settings-git");
+    let row = (app.settings_layout().rows.iter())
+        .find(|row| row.setting == Setting::GitPullMode)
+        .unwrap()
+        .control;
+    app.on_mouse_move(row.x + 4.0, row.y + 4.0);
+    app.on_mouse_down(winit::event::MouseButton::Left);
+    app.on_mouse_up(winit::event::MouseButton::Left);
+    paint(&mut app);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    shoot(&mut app, "settings-git-pull-menu");
 }

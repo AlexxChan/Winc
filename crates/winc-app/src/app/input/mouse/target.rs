@@ -175,7 +175,9 @@ impl App {
                 | Target::SplitDivider
                 | Target::PaneDivider(_)
                 | Target::Log(crate::app::git::log::LogTarget::Divider)
+                | Target::Log(crate::app::git::log::LogTarget::BranchesEdge)
                 | Target::Log(crate::app::git::log::LogTarget::AuthorEdge)
+                | Target::Diff(crate::app::DiffTarget::FilesEdge)
         )
     }
 
@@ -230,9 +232,16 @@ impl App {
             Target::Preview(mode) => Hover::Preview(mode),
             Target::Browser => Hover::Browser,
             Target::MarkdownLink(link) => Hover::MarkdownLink(link),
+            Target::Suggest(row) => Hover::Suggest(row),
+            Target::SelectionTool(tool) => Hover::SelectionTool(tool),
             Target::MarkdownToc(target) => Hover::MarkdownToc(target),
-            Target::MarkdownText | Target::PdfThumb(_) | Target::Picture => Hover::None,
+            Target::MarkdownText(Some(link)) => Hover::MarkdownLinkText(link),
+            Target::ImageHandle => Hover::ImageHandle,
+            Target::MarkdownText(None) | Target::PdfThumb(_) | Target::Picture => Hover::None,
             Target::PdfTool(tool) => Hover::PdfTool(tool),
+            Target::LatexStatus => Hover::LatexStatus,
+            Target::LatexProblem(line) => Hover::LatexProblem(line),
+            Target::LatexSource => Hover::None,
             Target::Tab(index, on_close) => Hover::Tab(index, on_close),
             Target::RulerChange(hunk) => Hover::RulerChange(hunk),
             Target::Crumb(index) => Hover::Crumb(index),
@@ -279,6 +288,18 @@ impl App {
         }
         if let Some(control) = self.window_control_at(x, y) {
             return Target::WindowControl(control);
+        }
+        // 链接地址的补全列表浮在文字上。
+        if let Some(card) = self.hits.suggest_card
+            && card.contains(x, y)
+        {
+            return hit(&self.hits.suggest, x, y).map_or(Target::Blocked, Target::Suggest);
+        }
+        if let Some(card) = self.hits.selection_card
+            && card.contains(x, y)
+        {
+            let tool = hit(&self.hits.selection_tools, x, y);
+            return tool.map_or(Target::Blocked, Target::SelectionTool);
         }
         // 浮于编辑区之上的卡片和提示条：只响应其中的按钮，卡片的其余区域遮挡下方的部件。
         if let Some(card) = self.hits.changes_card
@@ -475,6 +496,9 @@ impl App {
         if let Some(line) = hit(&self.hits.long_lines, x, y) {
             return Target::LongLine(line);
         }
+        if let Some(line) = self.latex_problem_at(x, y) {
+            return Target::LatexProblem(line);
+        }
         if let Some(line) = self.blame_at(x, y) {
             return Target::Blame(line);
         }
@@ -495,6 +519,10 @@ impl App {
         if let Some(target) = toc {
             return Target::MarkdownToc(target);
         }
+        // 图片的把手优先于图片上的链接。
+        if self.image_handle_at(x, y).is_some() {
+            return Target::ImageHandle;
+        }
         // 可编辑的预览中单击文字用于放置光标，便于编辑链接文本；按住 `⌘`（其他平台为 `Ctrl`）
         // 点击才打开链接。复制按钮、折叠块的标题仍然单击生效。
         if let Some(link) = self.markdown_link_at(x, y)
@@ -511,6 +539,17 @@ impl App {
         if let Some(tool) = hit(&self.hits.pdf_tools, x, y) {
             return Target::PdfTool(tool);
         }
+        if self.hits.latex_status.contains(x, y) {
+            return Target::LatexStatus;
+        }
+        let command = if cfg!(target_os = "macos") {
+            self.pointer.modifiers.super_key()
+        } else {
+            self.pointer.modifiers.control_key()
+        };
+        if command && self.preview.pdf.area.contains(x, y) && self.latex_pdf().is_some() {
+            return Target::LatexSource;
+        }
         if self.preview.pdf.strip.contains(x, y) {
             let thumb = self
                 .hits
@@ -519,9 +558,10 @@ impl App {
                 .find(|(rect, _)| rect.contains(x, y));
             return thumb.map_or(Target::Blocked, |&(_, to)| Target::PdfThumb(to));
         }
-        // 在预览上按下时选择文字并获得焦点，以便用键盘滚动和复制。
+        // 在预览上按下时选择文字并获得焦点，以便用键盘滚动和复制。可编辑的预览中停在链接上时
+        // 记下是哪个链接，用来提示地址。
         if self.preview.markdown.area.contains(x, y) {
-            return Target::MarkdownText;
+            return Target::MarkdownText(self.markdown_link_at(x, y));
         }
         if self.picture_at(x, y) {
             return Target::Picture;
@@ -574,15 +614,8 @@ impl App {
                 return Some((Scrollbar::Outline, grab(y, thumb.y, thumb.h)));
             }
         }
-        // Git 侧栏里正在显示的改动列表，或历史提交的文件列表。
-        if self.log_diff_tree().is_some() {
-            let list = self.commit_parts().list;
-            if list.contains(x, y) && x >= list.right() - SCROLLBAR_HIT {
-                let content = self.log_list_max_scroll() + list.h;
-                let thumb = scrollbar_thumb(list, self.log_list().scroll, content)?;
-                return Some((Scrollbar::Commit, grab(y, thumb.y, thumb.h)));
-            }
-        } else if self.commit_shown() {
+        // Git 侧栏里正在显示的改动列表。
+        if self.commit_shown() {
             let list = self.commit_parts().list;
             if list.contains(x, y) && x >= list.right() - SCROLLBAR_HIT {
                 let content = self.commit_max_scroll() + list.h;
@@ -852,6 +885,10 @@ impl App {
 
         let icon = if let Hover::ResizeEdge(direction) = self.pointer.hover {
             resize_cursor(direction)
+        } else if matches!(self.pointer.drag, Drag::ImageResize)
+            || self.pointer.hover == Hover::ImageHandle
+        {
+            CursorIcon::ColResize
         } else if let Some(drag) = self.tree_dragging() {
             // 鼠标在文件树内但放置没有效果（目标在被拖项自身之内，或被拖项已在该目录中）时显示
             // 禁止图标；在文件树之外松开则不移动，显示普通箭头。
@@ -882,6 +919,8 @@ impl App {
             self.pointer.drag,
             Drag::Splitter { .. }
                 | Drag::LogDivider { .. }
+                | Drag::LogBranches { .. }
+                | Drag::DiffFiles { .. }
                 | Drag::LogColumn { .. }
                 | Drag::SplitDivider { .. }
         ) || matches!(
@@ -889,7 +928,9 @@ impl App {
             Hover::Splitter
                 | Hover::SplitDivider
                 | Hover::Log(crate::app::git::log::LogTarget::Divider)
+                | Hover::Log(crate::app::git::log::LogTarget::BranchesEdge)
                 | Hover::Log(crate::app::git::log::LogTarget::AuthorEdge)
+                | Hover::Diff(crate::app::DiffTarget::FilesEdge)
         ) {
             CursorIcon::ColResize
         } else if matches!(
@@ -953,6 +994,12 @@ pub(super) enum Target {
     PdfThumb(f32),
     /// PDF 预览右下角工具栏上的按钮。
     PdfTool(crate::app::preview::pdf::PdfTool),
+    /// LaTeX 预览右上角的编译状态：点击列出各处错误。
+    LatexStatus,
+    /// 行号栏里 LaTeX 编译出错的红点：悬停说明错误，点击把光标移到这一行。
+    LatexProblem(usize),
+    /// 按住 ⌘ 点击编译出的 PDF：回到源码。
+    LatexSource,
     /// 跳转条，或正在输入名称的行。
     Prompt,
     Search,
@@ -969,9 +1016,16 @@ pub(super) enum Target {
     Browser,
     /// Markdown 预览中的链接，参数为其在本帧 `links` 中的下标。
     MarkdownLink(usize),
+    /// 链接地址补全列表的一行，参数为行号。
+    Suggest(usize),
+    /// 格式工具栏中的按钮。
+    SelectionTool(crate::app::preview::markdown::toolbar::Tool),
     MarkdownToc(crate::app::preview::markdown::TocTarget),
-    /// Markdown 预览中链接以外的区域，用于选择文字。
-    MarkdownText,
+    /// Markdown 预览中可以选择文字的区域；参数为鼠标下的链接（可编辑的预览中单击链接放置
+    /// 光标，不打开它）。
+    MarkdownText(Option<usize>),
+    /// 可编辑的预览中图片的把手。
+    ImageHandle,
     /// 标签，参数为标签下标与是否位于关闭按钮上。
     Tab(usize, bool),
     /// 概览标尺上的改动，参数为改动块的序号。

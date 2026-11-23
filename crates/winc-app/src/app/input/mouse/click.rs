@@ -6,6 +6,7 @@ use super::*;
 impl App {
     /// 处理鼠标按键 `button` 在当前鼠标位置按下。
     pub(in crate::app) fn on_mouse_down(&mut self, button: MouseButton) {
+        self.scroll.keyed = false;
         // 选择面板的动画期间高度还在变，而点击按最终的布局：先取消动画，使显示直接到位。
         if self.overlays.picker.fold.take().is_some() {
             self.relayout();
@@ -169,7 +170,7 @@ impl App {
         let target = self.target_at(x, y);
         let keeps_preview = matches!(
             target,
-            Target::MarkdownText
+            Target::MarkdownText(_)
                 | Target::Scrollbar(Scrollbar::Markdown | Scrollbar::MarkdownTable, _)
         );
         if !keeps_preview && self.preview.markdown.focused {
@@ -233,9 +234,19 @@ impl App {
             Target::Browser => self.open_in_browser(),
             Target::MarkdownLink(link) => self.open_markdown_link(link),
             Target::MarkdownToc(target) => self.press_toc(target),
-            Target::MarkdownText => self.click_markdown(x, y),
+            Target::MarkdownText(_) => self.click_markdown(x, y),
+            Target::ImageHandle => {
+                if let Some(image) = self.image_handle_at(x, y) {
+                    self.start_image_resize(image, x);
+                }
+            }
             Target::PdfThumb(to) => self.scroll_pdf_to(to),
             Target::PdfTool(tool) => self.press_pdf_tool(tool),
+            Target::LatexStatus => self.open_latex_problems(),
+            Target::LatexProblem(line) => self.go_to_latex_problem_line(line),
+            Target::LatexSource => {
+                self.latex_source_at(x, y);
+            }
             Target::Tab(index, true) => {
                 self.pointer.close_pressed = self.editor.documents.get(index).map(|d| d.id);
             }
@@ -257,6 +268,19 @@ impl App {
             Target::ResizeEdge(direction) => self.start_resize(direction),
             Target::Tree(_) => self.click_tree(x, y),
             Target::Placeholder(action) => self.run_placeholder_action(action),
+            Target::Suggest(row) => self.accept_suggest(row),
+            Target::SelectionTool(tool) => self.run_selection_tool(tool),
+            // 文件栏的右边缘：双击恢复默认宽度，否则开始拖动。
+            Target::Diff(crate::app::DiffTarget::FilesEdge) => {
+                if self.click_count(x, y) == 2 {
+                    self.reset_log_files_width();
+                } else {
+                    self.pointer.drag = Drag::DiffFiles {
+                        start_x: x,
+                        start_width: self.log_files_width(),
+                    };
+                }
+            }
             Target::Diff(target) => self.press_diff(target),
             Target::Log(crate::app::git::log::LogTarget::AuthorEdge) => {
                 let double = self.click_count(x, y) == 2;
@@ -271,6 +295,18 @@ impl App {
                     self.pointer.drag = Drag::LogDivider {
                         start_x: x,
                         start_width: self.log_parts().details.w,
+                    };
+                }
+            }
+            Target::Log(crate::app::git::log::LogTarget::BranchesEdge) => {
+                // 双击回到默认宽度。
+                if self.click_count(x, y) == 2 {
+                    self.git.log.branches_w = None;
+                    self.request_redraw();
+                } else {
+                    self.pointer.drag = Drag::LogBranches {
+                        start_x: x,
+                        start_width: self.log_parts().branches_w,
                     };
                 }
             }

@@ -44,12 +44,29 @@ macro_rules! string_field {
     };
 }
 
+/// 字重设置：范围见 [`Config::FONT_WEIGHT_RANGE`]，读出时取整。
+macro_rules! weight_field {
+    ($field:ident) => {
+        Field {
+            key: "fontWeight",
+            read: |config, value, name, problems| {
+                let label = t!("config-label-font-weight");
+                let range = Config::FONT_WEIGHT_RANGE;
+                config.$field =
+                    read_number(value, name, range, label, problems).map(|w| w.round() as u16);
+            },
+            write: |config| config.$field.map(|weight| number(f32::from(weight))),
+        }
+    };
+}
+
 /// 配置文件中的各节（顶层值为对象的键）和其中的设置，按写出的顺序排列。
 pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     ("editor", EDITOR),
     ("ui", UI),
     ("tree", TREE),
     ("markdown", MARKDOWN),
+    ("latex", LATEX),
     ("update", UPDATE),
     ("terminal", TERMINAL),
     ("vim", VIM),
@@ -233,20 +250,7 @@ const UI: &[Field] = &[
         },
         write: |config| config.ui_zoom.map(|zoom| number(f32::from(zoom))),
     },
-    Field {
-        key: "fontWeight",
-        read: |config, value, name, problems| {
-            let label = t!("config-label-font-weight");
-            let range = Config::FONT_WEIGHT_RANGE;
-            config.ui_font_weight =
-                read_number(value, name, range, label, problems).map(|w| w.round() as u16);
-        },
-        write: |config| {
-            config
-                .ui_font_weight
-                .map(|weight| number(f32::from(weight)))
-        },
-    },
+    weight_field!(ui_font_weight),
     string_field!("backgroundImage", ui_background_image),
     Field {
         key: "backgroundOpacity",
@@ -309,6 +313,12 @@ const TREE: &[Field] = &[
 const MARKDOWN: &[Field] = &[
     bool_field!("remoteImages", markdown_remote_images),
     bool_field!("lineNumbers", markdown_line_numbers),
+    bool_field!("shortcuts", markdown_shortcuts),
+    bool_field!("focusMode", markdown_focus),
+    bool_field!("typewriterMode", markdown_typewriter),
+    bool_field!("selectionToolbar", markdown_selection_toolbar),
+    string_field!("imageFolder", markdown_image_folder),
+    string_field!("imageName", markdown_image_name),
     Field {
         key: "textWidth",
         read: |config, value, name, problems| {
@@ -332,6 +342,9 @@ const MARKDOWN: &[Field] = &[
         },
     },
 ];
+
+/// `latex` 一节。
+const LATEX: &[Field] = &[string_field!("path", latex_path)];
 
 /// `update` 一节。
 const UPDATE: &[Field] = &[bool_field!("autoCheck", update_auto_check)];
@@ -550,6 +563,7 @@ const TERMINAL: &[Field] = &[
         },
         write: |config| config.terminal_size.map(number),
     },
+    weight_field!(terminal_font_weight),
     string_field!("shell", terminal_shell),
     bool_field!("shellIntegration", terminal_shell_integration),
     bool_field!("confirmClose", terminal_confirm_close),
@@ -662,6 +676,28 @@ const GIT: &[Field] = &[
                 WorktreeOpen::Ask => "ask",
                 WorktreeOpen::NewWindow => "newWindow",
                 WorktreeOpen::CurrentWindow => "currentWindow",
+            };
+            Some(Json::String(value.into()))
+        },
+    },
+    Field {
+        key: "pull",
+        read: |config, value, name, problems| {
+            config.git_pull = match value.as_str() {
+                Some("config") => Some(PullMode::Config),
+                Some("merge") => Some(PullMode::Merge),
+                Some("rebase") => Some(PullMode::Rebase),
+                _ => {
+                    problems.push(t!("config-pull-invalid", name = name));
+                    None
+                }
+            };
+        },
+        write: |config| {
+            let value = match config.git_pull? {
+                PullMode::Config => "config",
+                PullMode::Merge => "merge",
+                PullMode::Rebase => "rebase",
             };
             Some(Json::String(value.into()))
         },

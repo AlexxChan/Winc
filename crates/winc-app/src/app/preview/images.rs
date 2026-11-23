@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, OnceLock, mpsc};
 
 use winc_editor::DocumentId;
-use winc_editor::{PictureState, PreviewMode};
+use winc_editor::{PictureState, PreviewKind, PreviewMode};
 use winc_preview::image::{self, Picture, Pixels, Source};
 use winc_preview::svg;
 
@@ -147,9 +147,12 @@ impl App {
     pub(crate) fn advance_previews(&mut self) {
         self.poll_markdown();
         self.poll_pdf();
+        self.poll_latex();
         self.advance_split();
+        self.advance_latex();
         self.advance_markdown();
         self.advance_pdf();
+        self.sync_latex_pdf();
         self.advance_picture_view();
         self.advance_tables();
         let Some(doc) = self.editor.active() else {
@@ -409,32 +412,35 @@ impl App {
     }
 
     /// 用户选择以 `mode` 显示当前标签（标签栏右端的三段切换、切换预览的命令）：切换成功时
-    /// 记住该方式，之后打开的能预览的文件按它显示，下次启动沿用。
+    /// 为同类文件记住该方式，之后打开的同类文件按它显示，下次启动沿用。
     pub(in crate::app) fn choose_preview_mode(&mut self, mode: PreviewMode) {
         #[cfg(target_os = "macos")]
         if self.set_browser_mode(mode) {
             return;
         }
         self.set_preview_mode(mode);
-        if self.editor.active().map(|d| d.preview_mode()) != Some(mode) {
+        let Some(doc) = self.editor.active().filter(|d| d.preview_mode() == mode) else {
             return;
-        }
-        self.editor.preview_default = mode;
+        };
+        let Some(kind) = doc.preview_kind() else {
+            return;
+        };
+        self.editor.preview_defaults[kind as usize] = mode;
         let saved = match mode {
             PreviewMode::Source => None,
             PreviewMode::Split => Some("split"),
             PreviewMode::Preview => Some("preview"),
         };
-        self.update_state(|state| state.preview_mode = saved.map(str::to_owned));
+        let key = preview_key(kind).to_owned();
+        self.update_state(|state| match saved {
+            Some(mode) => _ = state.preview_modes.insert(key, mode.to_owned()),
+            None => _ = state.preview_modes.remove(&key),
+        });
     }
 
-    /// 按 `state.json` 记下的方式设定之后打开的能预览的文件的显示方式（启动、新开窗口时）。
+    /// 按 `state.json` 记下的方式设定之后打开的各类能预览的文件的显示方式（新开窗口时）。
     pub(crate) fn apply_preview_state(&mut self) {
-        self.editor.preview_default = match self.state.preview_mode.as_deref() {
-            Some("split") => PreviewMode::Split,
-            Some("preview") => PreviewMode::Preview,
-            _ => PreviewMode::Source,
-        };
+        self.editor.preview_defaults = preview_defaults(&self.state);
     }
 
     /// 当前标签换成 `mode` 显示（标签栏右端的三段切换）。
@@ -514,6 +520,33 @@ pub(crate) struct PictureCache {
     /// SVG 整张图的低分辨率位图：`sharp` 尚未覆盖的位置（缩放、平移之后）先放大显示它，
     /// 不留空白。位图不使用。
     pub(crate) base: Option<Pixels>,
+}
+
+/// 返回 `state` 中记下的各类能预览的文件的显示方式，按 [`PreviewKind::ALL`] 的顺序。
+pub(crate) fn preview_defaults(
+    state: &winc_config::State,
+) -> [PreviewMode; PreviewKind::ALL.len()] {
+    PreviewKind::ALL.map(|kind| {
+        match state
+            .preview_modes
+            .get(preview_key(kind))
+            .map(String::as_str)
+        {
+            Some("split") => PreviewMode::Split,
+            Some("preview") => PreviewMode::Preview,
+            _ => PreviewMode::Source,
+        }
+    })
+}
+
+/// 返回 `state.json` 中记录种类 `kind` 显示方式的键。
+fn preview_key(kind: PreviewKind) -> &'static str {
+    match kind {
+        PreviewKind::Svg => "svg",
+        PreviewKind::Markdown => "markdown",
+        PreviewKind::Table => "table",
+        PreviewKind::Latex => "latex",
+    }
 }
 
 #[cfg(test)]

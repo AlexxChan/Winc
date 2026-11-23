@@ -312,8 +312,9 @@ impl App {
             status_height,
         );
         // 差异标签：查找条放在差异的标题栏下面，不盖住标题栏右端的按钮。
-        if self.layout.search.h > 0.0 && self.editor.active().is_some_and(|d| d.diff.is_some()) {
-            self.layout.search.y += crate::app::diff::DIFF_HEADER;
+        let diff = self.editor.active().and_then(|d| d.diff.as_deref());
+        if let Some(view) = diff.filter(|_| self.layout.search.h > 0.0) {
+            self.layout.search.y += crate::app::diff::diff_top(view);
         }
 
         self.place_terminal();
@@ -329,8 +330,8 @@ impl App {
         }
 
         self.place_outline();
-        // 搜索和历史差异各有自己的列表，不能命中工作区文件树原来的区域。
-        if self.panels.sidebar.view == SidebarView::Search || self.log_diff_tree().is_some() {
+        // 搜索有自己的列表，不能命中工作区文件树原来的区域。
+        if self.panels.sidebar.view == SidebarView::Search {
             let tree = self.layout.tree;
             self.layout.tree = Rect::new(tree.x, tree.y, 0.0, 0.0);
         }
@@ -686,6 +687,8 @@ impl App {
         self.track_modules();
         self.track_commit_bars();
         self.track_search_rows();
+        self.track_words();
+        self.track_suggest();
         self.git_follow_active();
         self.relayout();
         self.run_when_loaded();
@@ -779,12 +782,30 @@ impl App {
             }
             Next::Key { vim, step } => {
                 let started = Instant::now();
+                if self.markdown_live() {
+                    self.start_live_editing();
+                }
                 if vim {
                     self.vim_bench_key(step);
                 } else if step % 40 == 39 {
                     self.run(Command::Newline);
                 } else {
                     self.run(Command::Insert("x".into()));
+                }
+                self.frame.bench.key_handled(started.elapsed());
+                self.request_redraw();
+            }
+            Next::Move { step } => {
+                // 每 10 帧按一次方向键：先向下 8 次，再向上 8 次。
+                let started = Instant::now();
+                if step % 10 == 0 {
+                    self.start_live_editing();
+                    let down = (step / 10 / 8) % 2 == 0;
+                    let key = match down {
+                        true => winit::keyboard::NamedKey::ArrowDown,
+                        false => winit::keyboard::NamedKey::ArrowUp,
+                    };
+                    self.markdown_key(&winit::keyboard::Key::Named(key), false);
                 }
                 self.frame.bench.key_handled(started.elapsed());
                 self.request_redraw();

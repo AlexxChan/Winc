@@ -26,7 +26,7 @@ pub enum SettingsPage {
     Format,
     /// Git：Git 模块的选项；模块关闭时不列出。
     Git,
-    /// 终端：默认 shell、面板位置、字体、字号和终端行为。
+    /// 终端：默认 shell、面板位置、字体、字号、字重和终端行为。
     Terminal,
     /// 模块：可选模块的开关。
     Modules,
@@ -142,7 +142,12 @@ impl SettingsPage {
                     Setting::RemoteImages,
                     Setting::TextWidth,
                     Setting::MarkdownLineNumbers,
+                    Setting::MarkdownShortcuts,
+                    Setting::MarkdownFocus,
+                    Setting::MarkdownTypewriter,
+                    Setting::MarkdownSelectionToolbar,
                 ]),
+                plain(vec![Setting::LatexPath]),
                 plain(vec![
                     Setting::VimMode,
                     Setting::VimClipboard,
@@ -169,6 +174,7 @@ impl SettingsPage {
                         Setting::TerminalTabPosition,
                         Setting::TerminalFont,
                         Setting::TerminalSize,
+                        Setting::TerminalFontWeight,
                     ]),
                     plain(behavior),
                 ]
@@ -178,6 +184,7 @@ impl SettingsPage {
                 plain(vec![Setting::GitStagingArea, Setting::GitTree]),
                 plain(vec![Setting::DiffInline, Setting::GitInlineBlame]),
                 plain(vec![
+                    Setting::GitPullMode,
                     Setting::GitConfirmPush,
                     Setting::GitRememberCredentials,
                     Setting::GitAutoFetch,
@@ -337,6 +344,16 @@ pub enum Setting {
     TextWidth,
     /// Markdown 预览显示行号（`markdown.lineNumbers`）。
     MarkdownLineNumbers,
+    /// Markdown 文件的源代码也使用写作快捷键（`markdown.shortcuts`）。
+    MarkdownShortcuts,
+    /// 编辑 Markdown 时淡化光标所在段落以外的文字（`markdown.focusMode`）。
+    MarkdownFocus,
+    /// 编辑 Markdown 时光标所在的行停在中间（`markdown.typewriterMode`）。
+    MarkdownTypewriter,
+    /// 选中文字后显示格式工具栏（`markdown.selectionToolbar`）。
+    MarkdownSelectionToolbar,
+    /// 编译 LaTeX 的程序（`latex.path`）。
+    LatexPath,
     /// 定时检查更新。
     CheckUpdates,
     /// 联网的命令跟随系统的代理设置（`network.systemProxy`）。
@@ -389,6 +406,8 @@ pub enum Setting {
     TerminalFont,
     /// 终端字号。
     TerminalSize,
+    /// 终端字重（`terminal.fontWeight`）。
+    TerminalFontWeight,
     /// 终端中选中文字时自动复制。
     TerminalCopyOnSelect,
     /// 关闭仍有程序运行的终端标签前确认。
@@ -417,6 +436,8 @@ pub enum Setting {
     GitStagingArea,
     /// 点击工作树时在哪个窗口打开它（`git.openWorktree`）。
     GitOpenWorktree,
+    /// 拉取、同步时合并还是变基（`git.pull`）。
+    GitPullMode,
     /// 把目录拖进已打开目录的窗口时怎样处理（`dropFolder`）。
     DropFolder,
     /// `git` 程序的路径（`git.path`）；未设置时在 `PATH` 里查找。
@@ -506,7 +527,12 @@ impl Setting {
             | Setting::RenderWhitespace
             | Setting::RemoteImages
             | Setting::TextWidth
-            | Setting::MarkdownLineNumbers => SettingsPage::Editor,
+            | Setting::MarkdownLineNumbers
+            | Setting::MarkdownShortcuts
+            | Setting::MarkdownFocus
+            | Setting::MarkdownTypewriter
+            | Setting::MarkdownSelectionToolbar
+            | Setting::LatexPath => SettingsPage::Editor,
             Setting::Version
             | Setting::Updates
             | Setting::CheckUpdates
@@ -528,6 +554,7 @@ impl Setting {
             | Setting::TerminalTabPosition
             | Setting::TerminalFont
             | Setting::TerminalSize
+            | Setting::TerminalFontWeight
             | Setting::TerminalCopyOnSelect
             | Setting::TerminalConfirmClose
             | Setting::TerminalPrompt
@@ -536,6 +563,7 @@ impl Setting {
             | Setting::TerminalOptionAsMeta => SettingsPage::Terminal,
             Setting::GitStagingArea
             | Setting::GitOpenWorktree
+            | Setting::GitPullMode
             | Setting::GitPath
             | Setting::GitConfirmPush
             | Setting::GitRememberCredentials
@@ -594,6 +622,10 @@ impl Setting {
             Setting::RemoteImages => t!("settings-remote-images"),
             Setting::TextWidth => t!("settings-text-width"),
             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
+            Setting::MarkdownShortcuts => t!("settings-markdown-shortcuts"),
+            Setting::MarkdownFocus => t!("settings-markdown-focus"),
+            Setting::MarkdownTypewriter => t!("settings-markdown-typewriter"),
+            Setting::MarkdownSelectionToolbar => t!("settings-markdown-selection-toolbar"),
             Setting::CheckUpdates => t!("settings-check-updates"),
             Setting::Version => t!("settings-version"),
             Setting::Website => t!("settings-website"),
@@ -614,6 +646,7 @@ impl Setting {
             Setting::TerminalTabPosition => t!("settings-terminal-tab-position"),
             Setting::TerminalFont => t!("settings-terminal-font"),
             Setting::TerminalSize => t!("settings-terminal-size"),
+            Setting::TerminalFontWeight => t!("settings-terminal-font-weight"),
             Setting::TerminalCopyOnSelect => t!("settings-terminal-copy-on-select"),
             Setting::TerminalConfirmClose => t!("settings-terminal-confirm-close"),
             Setting::TerminalPrompt => t!("settings-terminal-prompt"),
@@ -629,7 +662,9 @@ impl Setting {
             Setting::GitTree => t!("settings-git-tree"),
             Setting::GitStagingArea => t!("settings-git-staging-area"),
             Setting::GitOpenWorktree => t!("settings-git-open-worktree"),
+            Setting::GitPullMode => t!("settings-git-pull"),
             Setting::GitPath => t!("settings-git-path"),
+            Setting::LatexPath => t!("settings-latex-path"),
             Setting::TerminalModule => t!("settings-terminal-module"),
             Setting::RemoteModule => t!("settings-remote-module"),
             Setting::KeySearch => t!("settings-key-search"),
@@ -679,6 +714,12 @@ impl Setting {
             Setting::RemoteImages => Some(t!("settings-remote-images-desc")),
             Setting::TextWidth => Some(t!("settings-text-width-desc")),
             Setting::MarkdownLineNumbers => Some(t!("settings-markdown-line-numbers-desc")),
+            Setting::MarkdownShortcuts => Some(t!("settings-markdown-shortcuts-desc")),
+            Setting::MarkdownFocus => Some(t!("settings-markdown-focus-desc")),
+            Setting::MarkdownTypewriter => Some(t!("settings-markdown-typewriter-desc")),
+            Setting::MarkdownSelectionToolbar => {
+                Some(t!("settings-markdown-selection-toolbar-desc"))
+            }
             Setting::CheckUpdates => Some(t!("settings-check-updates-desc")),
             // 绘制时换成当前的更新状态（`UpdateState`）。
             Setting::Updates => Some(t!("settings-updates-off")),
@@ -695,7 +736,9 @@ impl Setting {
             Setting::GitTree => Some(t!("settings-git-tree-desc")),
             Setting::GitStagingArea => Some(t!("settings-git-staging-area-desc")),
             Setting::GitOpenWorktree => Some(t!("settings-git-open-worktree-desc")),
+            Setting::GitPullMode => Some(t!("settings-git-pull-desc")),
             Setting::GitPath => Some(t!("settings-git-path-desc")),
+            Setting::LatexPath => Some(t!("settings-latex-path-desc")),
             Setting::TerminalShell => Some(t!("settings-terminal-shell-desc")),
             Setting::TerminalCopyOnSelect => Some(t!("settings-terminal-copy-on-select-desc")),
             Setting::TerminalConfirmClose => Some(t!("settings-terminal-confirm-close-desc")),
@@ -721,6 +764,7 @@ impl Setting {
             | Setting::FontWeight
             | Setting::BackgroundOpacity
             | Setting::TerminalSize
+            | Setting::TerminalFontWeight
             | Setting::TabWidth => SettingControl::Stepper,
             Setting::Theme => SettingControl::Themes,
             Setting::LightTheme | Setting::DarkTheme => SettingControl::ThemeList,
@@ -746,6 +790,10 @@ impl Setting {
             | Setting::SmoothScrolling
             | Setting::RemoteImages
             | Setting::MarkdownLineNumbers
+            | Setting::MarkdownShortcuts
+            | Setting::MarkdownFocus
+            | Setting::MarkdownTypewriter
+            | Setting::MarkdownSelectionToolbar
             | Setting::CheckUpdates
             | Setting::FormatOnSave
             | Setting::FixOnSave
@@ -767,7 +815,8 @@ impl Setting {
             Setting::FormatCommand(_)
             | Setting::FixCommand(_)
             | Setting::TerminalShell
-            | Setting::GitPath => SettingControl::Command,
+            | Setting::GitPath
+            | Setting::LatexPath => SettingControl::Command,
             Setting::SkipOnSave
             | Setting::Language
             | Setting::BackgroundImage
@@ -781,7 +830,8 @@ impl Setting {
             | Setting::TerminalOptionAsMeta
             | Setting::DropFolder
             | Setting::AutoSave
-            | Setting::GitOpenWorktree => SettingControl::Choice,
+            | Setting::GitOpenWorktree
+            | Setting::GitPullMode => SettingControl::Choice,
             Setting::AddLanguage | Setting::AddFixLanguage => SettingControl::Action,
             Setting::KeySearch => SettingControl::Search,
             Setting::Version => SettingControl::Product,
@@ -878,6 +928,16 @@ pub fn open_worktree_label(choice: winc_config::WorktreeOpen) -> &'static str {
         Ask => t!("settings-git-open-worktree-ask"),
         NewWindow => t!("settings-git-open-worktree-new"),
         CurrentWindow => t!("settings-git-open-worktree-current"),
+    }
+}
+
+/// 返回拉取方式 `choice` 在设置中显示的名称。
+pub fn pull_mode_label(choice: winc_config::PullMode) -> &'static str {
+    use winc_config::PullMode::{Config, Merge, Rebase};
+    match choice {
+        Config => t!("settings-git-pull-config"),
+        Merge => t!("settings-git-pull-merge"),
+        Rebase => t!("settings-git-pull-rebase"),
     }
 }
 
@@ -1370,7 +1430,10 @@ fn row_height(
             rows * tile.1 + (rows - 1.0) * THEME_GRID_GAP + THEME_GRID_PAD * 2.0
         }
         SettingControl::Command
-            if !matches!(setting, Setting::TerminalShell | Setting::GitPath) =>
+            if !matches!(
+                setting,
+                Setting::TerminalShell | Setting::GitPath | Setting::LatexPath
+            ) =>
         {
             SETTINGS_ROW_TALL
         }

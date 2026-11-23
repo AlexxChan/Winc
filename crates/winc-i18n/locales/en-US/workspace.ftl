@@ -276,7 +276,7 @@ workspace-release-notes-missing = There are no release notes for { $version } ye
 workspace-release-notes-updated = Winc was updated to { $version }
 workspace-rename-branch-title = Rename Branch
 workspace-rename-branch-placeholder = Branch name
-workspace-rename-branch-hint = Currently { $name } · { common-key-enter } Rename
+workspace-rename-branch-hint = { common-key-enter } Rename
 workspace-tag-title = New Tag
 workspace-tag-placeholder = Tag name
 workspace-tag-hint = From { $commit } · { common-key-enter } Create
@@ -309,7 +309,7 @@ workspace-picker-indexing = Indexing files…
 workspace-picker-goto-line-column = Go to line { $line }, column { $column }
 workspace-picker-goto-line = Go to line { $line }
 workspace-picker-folder-empty = No files in this folder
-workspace-picker-no-matching-files = No matching files. Ignored files aren’t searched.
+workspace-picker-no-matching-files = No matching files. Ignored files are listed only after you open them in this window.
 workspace-picker-recently-opened = Recently opened
 workspace-picker-no-matching-commands = No matching commands
 workspace-picker-no-matching-languages = No matching languages
@@ -377,6 +377,12 @@ workspace-status-update-retry = Retry
 workspace-status-update-pacman = Run sudo pacman -Syu to update Winc
 workspace-status-not-shown = Not shown: { $features }
 workspace-status-position-selected = { $position } ({ $count } selected)
+workspace-status-words =
+    { $count ->
+        [one] { $count } word
+       *[other] { $count } words
+    }
+workspace-status-words-selected = { $selected } / { $count } words
 workspace-status-selections = { $count ->
         [one] { $count } selection
        *[other] { $count } selections
