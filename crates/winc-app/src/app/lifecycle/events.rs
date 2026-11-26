@@ -423,6 +423,7 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::MouseWheel { delta, phase, .. } => self.on_wheel_event(delta, phase),
             WindowEvent::PinchGesture { delta, .. } => {
                 self.diagram_view_pinch(delta as f32);
+                self.markdown_image_view_pinch(delta as f32);
                 self.pdf_pinch(delta as f32);
                 self.picture_pinch(delta as f32);
             }
@@ -446,6 +447,12 @@ impl App {
                 if self.browser_active() {
                     self.run_action(action);
                 }
+            }
+            #[cfg(target_os = "macos")]
+            UserEvent::WebPreviewFailed(id, serial) => self.browser_navigation_failed(id, serial),
+            #[cfg(target_os = "macos")]
+            UserEvent::WebPreviewTerminated(id, serial) => {
+                self.browser_process_terminated(id, serial)
             }
             #[cfg(all(unix, not(target_os = "macos")))]
             UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),

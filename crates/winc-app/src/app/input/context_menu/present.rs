@@ -615,6 +615,10 @@ impl App {
                         MenuEntry::Separator,
                     ],
                 );
+                #[cfg(target_os = "macos")]
+                if self.browser_tab(*id) {
+                    menu.splice(0..0, [MenuEntry::Item(MenuCommand::RefreshWebTab, true)]);
+                }
                 let doc = &docs[index];
                 if doc.can_lock() && doc.shows_text() {
                     let command = MenuCommand::ReadOnly(!doc.is_locked());

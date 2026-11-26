@@ -25,6 +25,21 @@ pub(crate) struct Browser {
     view: Option<WebView>,
     loaded: Option<(DocumentId, u64)>,
     failed: bool,
+    recovery_key: Option<(DocumentId, u64)>,
+}
+
+impl Browser {
+    /// 内容进程崩溃后，每个文档版本只自动重建一次。
+    fn process_terminated(&mut self) {
+        self.view = None;
+        if self.recovery_key != self.loaded {
+            self.recovery_key = self.loaded;
+            self.loaded = None;
+            self.failed = false;
+        } else {
+            self.failed = true;
+        }
+    }
 }
 
 fn is_link(path: &Path) -> bool {
@@ -88,8 +103,68 @@ impl App {
             && self.editor.active().map(|d| d.id) == self.preview.web.loaded.map(|p| p.0)
     }
 
+    /// 判断指定页签是否正在使用网页预览。
+    pub(in crate::app) fn browser_tab(&self, id: DocumentId) -> bool {
+        self.preview.web.tabs.contains(&id)
+            && self
+                .editor
+                .document(id)
+                .is_some_and(|doc| page(doc).is_some())
+    }
+
+    /// 刷新右键选中的网页；后台网页当前没有视图，激活后从来源加载。
+    pub(in crate::app) fn browser_refresh(&mut self, id: DocumentId) {
+        if !self.browser_tab(id) {
+            return;
+        }
+        let Some(index) = self.editor.index_of(id) else {
+            return;
+        };
+        let active = self.editor.active().is_some_and(|doc| doc.id == id);
+        self.activate_tab(index);
+        let web = &mut self.preview.web;
+        web.recovery_key = None;
+        if !active || web.view.as_ref().and_then(WebView::reload).is_none() {
+            web.view = None;
+            web.loaded = None;
+        }
+        web.failed = false;
+        self.request_redraw();
+    }
+
+    pub(in crate::app) fn browser_navigation_failed(&mut self, id: u64, serial: u64) {
+        let web = &mut self.preview.web;
+        if web
+            .view
+            .as_ref()
+            .is_some_and(|view| view.id() == Some(id) && view.navigation_matches(serial))
+        {
+            web.failed = true;
+            self.request_redraw();
+        }
+    }
+
+    /// 每个文档版本至多自动重建一次，避免网页持续崩溃时无限重试。
+    pub(in crate::app) fn browser_process_terminated(&mut self, id: u64, serial: u64) {
+        let web = &mut self.preview.web;
+        if !web
+            .view
+            .as_ref()
+            .is_some_and(|view| view.id() == Some(id) && view.navigation_matches(serial))
+        {
+            return;
+        }
+        web.process_terminated();
+        self.request_redraw();
+    }
+
     /// 对打开的链接文件默认启用网页视图，恢复的会话只恢复文件标签。
     pub(crate) fn preview_new_web_link(&mut self) {
+        // 预览标签替换时总数可能不变，不能仅靠文档数量变化清理已关闭的标签。
+        self.preview
+            .web
+            .tabs
+            .retain(|&id| self.editor.index_of(id).is_some());
         if let Some(doc) = self
             .editor
             .active()
@@ -221,6 +296,9 @@ impl App {
             || self.layout.search.h > 0.0
             || self.panels.name_input.is_some();
         let key = (doc.id, doc.revision);
+        if web.recovery_key.is_some_and(|previous| previous != key) {
+            web.recovery_key = None;
+        }
         if web.loaded != Some(key) {
             if hidden {
                 if let Some(view) = &mut web.view {
@@ -248,7 +326,7 @@ impl App {
             }
         }
         if let Some(view) = &mut web.view {
-            view.place(window, area, hidden);
+            view.place(window, area, hidden || web.failed);
         }
     }
 }

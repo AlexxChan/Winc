@@ -13,6 +13,7 @@ use winit::window::Window;
 use super::{files::ns_string, ns_view};
 use crate::winc::WindowProxy;
 
+mod navigation;
 mod shortcuts;
 
 /// 只接受有主机名的 HTTP(S) 地址，供链接文件和剪贴板共用。
@@ -55,6 +56,7 @@ pub(crate) fn valid_url(text: &str) -> bool {
 pub(crate) struct WebView {
     view: Retained<AnyObject>,
     _shortcuts: Option<shortcuts::Shortcuts>,
+    delegate: Option<navigation::Delegate>,
     area: Rect,
     hidden: bool,
 }
@@ -62,15 +64,19 @@ pub(crate) struct WebView {
 impl WebView {
     /// 加载系统框架并把视图挂在 Winit 窗口的内容视图上。
     pub(crate) fn new(window: &Window, proxy: Option<&WindowProxy>) -> Option<Self> {
-        static LOADED: OnceLock<bool> = OnceLock::new();
-        if !*LOADED.get_or_init(|| {
-            // SAFETY: 固定的系统框架路径以 NUL 结尾。框架在进程退出前保持装载，供 ObjC 类使用。
-            unsafe {
-                let path = c"/System/Library/Frameworks/WebKit.framework/WebKit";
-                !libc::dlopen(path.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL).is_null()
+        static LOADED: OnceLock<()> = OnceLock::new();
+        if LOADED.get().is_none() {
+            let loaded = {
+                // SAFETY: 固定的系统框架路径以 NUL 结尾。框架在进程退出前保持装载，供 ObjC 类使用。
+                unsafe {
+                    let path = c"/System/Library/Frameworks/WebKit.framework/WebKit";
+                    !libc::dlopen(path.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL).is_null()
+                }
+            };
+            if !loaded {
+                return None;
             }
-        }) {
-            return None;
+            let _ = LOADED.set(());
         }
         let parent = ns_view(window)?;
         let class = AnyClass::get(c"WKWebView")?;
@@ -84,7 +90,9 @@ impl WebView {
             let _: () = msg_send![parent, addSubview: &*view];
             view
         };
+        let delegate = proxy.and_then(|proxy| navigation::Delegate::new(&view, proxy.clone()));
         Some(Self {
+            delegate,
             _shortcuts: proxy
                 .and_then(|proxy| shortcuts::Shortcuts::new(view.clone(), proxy.clone())),
             view,
@@ -145,8 +153,32 @@ impl WebView {
         }
     }
 
+    pub(crate) fn id(&self) -> Option<u64> {
+        self.delegate.as_ref().map(navigation::Delegate::id)
+    }
+
+    pub(crate) fn navigation_matches(&self, serial: u64) -> bool {
+        self.delegate.as_ref().is_some_and(|d| d.matches(serial))
+    }
+
+    /// 重新加载当前网页，包括网页内跳转后的地址。
+    pub(crate) fn reload(&self) -> Option<()> {
+        if let Some(delegate) = &self.delegate {
+            delegate.invalidate();
+        }
+        // SAFETY: 视图属于主线程；reload 返回空指针时没有可重新加载的导航。
+        unsafe {
+            let navigation: *mut AnyObject = msg_send![&*self.view, reload];
+            navigation.as_ref()?;
+        }
+        Some(())
+    }
+
     /// 从磁盘加载网页，授予网页所在目录的读取范围以加载同目录资源。
     pub(crate) fn load_file(&self, path: &Path) -> Option<()> {
+        if let Some(delegate) = &self.delegate {
+            delegate.invalidate();
+        }
         autoreleasepool(|_| {
             let file = ns_string(path.to_str()?)?;
             let dir = ns_string(path.parent()?.to_str()?)?;
@@ -155,11 +187,12 @@ impl WebView {
                 let url: *mut AnyObject = msg_send![class!(NSURL), fileURLWithPath: &*file];
                 let root: *mut AnyObject =
                     msg_send![class!(NSURL), fileURLWithPath: &*dir, isDirectory: Bool::YES];
-                let _: *mut AnyObject = msg_send![
+                let navigation: *mut AnyObject = msg_send![
                     &*self.view,
                     loadFileURL: url.as_ref()?,
                     allowingReadAccessToURL: root.as_ref()?
                 ];
+                navigation.as_ref()?;
             }
             Some(())
         })
@@ -167,6 +200,9 @@ impl WebView {
 
     /// 从已验证的 HTTP(S) 地址导航。
     pub(crate) fn load_url(&self, url: &str) -> Option<()> {
+        if let Some(delegate) = &self.delegate {
+            delegate.invalidate();
+        }
         autoreleasepool(|_| {
             let url = ns_string(url)?;
             // SAFETY: NSURL 和 NSURLRequest 都在此自动释放池内生存；判空后把请求交给 WebKit。
@@ -174,7 +210,9 @@ impl WebView {
                 let url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: &*url];
                 let request: *mut AnyObject =
                     msg_send![class!(NSURLRequest), requestWithURL: url.as_ref()?];
-                let _: *mut AnyObject = msg_send![&*self.view, loadRequest: request.as_ref()?];
+                let navigation: *mut AnyObject =
+                    msg_send![&*self.view, loadRequest: request.as_ref()?];
+                navigation.as_ref()?;
             }
             Some(())
         })
@@ -203,6 +241,8 @@ impl Drop for WebView {
         self.restore_focus();
         // SAFETY: 此视图仍由 Retained 持有，在创建它的 AppKit 主线程停止加载并从父视图移除。
         unsafe {
+            let nil: *mut AnyObject = std::ptr::null_mut();
+            let _: () = msg_send![&*self.view, setNavigationDelegate: nil];
             let _: () = msg_send![&*self.view, stopLoading];
             let _: () = msg_send![&*self.view, removeFromSuperview];
         }

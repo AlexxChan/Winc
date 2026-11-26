@@ -590,6 +590,8 @@ impl App {
             }
             MenuCommand::Close => self.close_tab(index),
             MenuCommand::PinTab(pinned) => self.pin_tab(index, pinned),
+            #[cfg(target_os = "macos")]
+            MenuCommand::RefreshWebTab => self.browser_refresh(id),
             MenuCommand::SplitRight | MenuCommand::SplitDown => {
                 self.activate_tab(index);
                 let down = command == MenuCommand::SplitDown;

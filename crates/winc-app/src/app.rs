@@ -135,6 +135,12 @@ pub enum UserEvent {
     /// Winc shortcut invoked while the native webpage has keyboard focus.
     #[cfg(target_os = "macos")]
     WebShortcut(crate::keymap::Action),
+    /// `WebKit` 当前导航失败，包含视图和导航代次。
+    #[cfg(target_os = "macos")]
+    WebPreviewFailed(u64, u64),
+    /// `WebKit` 内容进程意外退出。
+    #[cfg(target_os = "macos")]
+    WebPreviewTerminated(u64, u64),
     /// 全局搜索产生了新结果，或已搜索完成。
     Searched,
     /// 快速打开的文件索引已建好。
@@ -519,6 +525,8 @@ pub enum Hover {
     MarkdownLinkText(usize),
     /// 可编辑的 Markdown 预览中图片的把手。
     ImageHandle,
+    /// Markdown 预览中的图片。
+    MarkdownImage,
     /// Markdown 预览左侧的标题指示条或展开的标题列表。
     MarkdownToc(crate::app::preview::markdown::TocTarget),
     /// PDF 预览右下角工具栏上的按钮。

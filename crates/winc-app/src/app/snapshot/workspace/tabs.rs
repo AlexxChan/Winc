@@ -1230,3 +1230,55 @@ fn pinned_tabs_lead_the_current_pane_and_survive_session_restore() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn web_tab_menu_refreshes_the_clicked_tab_only() {
+    use crate::app::input::context_menu::{MenuCommand, MenuTarget};
+
+    let dir = search_folder("web-refresh-menu");
+    let first = dir.join("first.url");
+    let second = dir.join("second.url");
+    std::fs::write(&first, "https://example.com/first\n").unwrap();
+    std::fs::write(&second, "https://example.com/second\n").unwrap();
+    let mut app = app_with(&dir, false);
+    app.open_path(&first);
+    let first_id = app.editor.active().unwrap().id;
+    app.open_path(&second);
+    let second_id = app.editor.active().unwrap().id;
+    app.open_path(&dir.join("a.txt"));
+    let text_id = app.editor.active().unwrap().id;
+    paint(&mut app);
+
+    app.open_context_menu(MenuTarget::Tab(text_id), (20.0, 20.0));
+    assert!(!menu_commands(&app).contains(&(MenuCommand::RefreshWebTab, true)));
+    app.open_context_menu(MenuTarget::Tab(first_id), (20.0, 20.0));
+    assert!(menu_commands(&app).contains(&(MenuCommand::RefreshWebTab, true)));
+    app.run_menu_command(MenuCommand::RefreshWebTab);
+    assert_eq!(app.editor.active().unwrap().id, first_id);
+    assert!(app.browser_active());
+
+    app.open_context_menu(MenuTarget::Tab(second_id), (20.0, 20.0));
+    app.run_menu_command(MenuCommand::RefreshWebTab);
+    assert_eq!(app.editor.active().unwrap().id, second_id);
+    app.close_tab(app.editor.index_of(second_id).unwrap());
+    app.open_path(&second);
+    assert!(app.browser_active());
+    assert_ne!(app.editor.active().unwrap().id, second_id);
+
+    // 源码模式不是网页预览；本地 HTML 切入网页预览后也提供刷新。
+    let reopened = app.editor.active().unwrap().id;
+    assert!(app.set_browser_mode(winc_editor::PreviewMode::Source));
+    app.open_context_menu(MenuTarget::Tab(reopened), (20.0, 20.0));
+    assert!(!menu_commands(&app).contains(&(MenuCommand::RefreshWebTab, true)));
+    let html = dir.join("page.html");
+    std::fs::write(&html, "<h1>Local page</h1>").unwrap();
+    app.open_path(&html);
+    assert!(app.set_browser_mode(winc_editor::PreviewMode::Preview));
+    let html_id = app.editor.active().unwrap().id;
+    app.open_context_menu(MenuTarget::Tab(html_id), (20.0, 20.0));
+    assert!(menu_commands(&app).contains(&(MenuCommand::RefreshWebTab, true)));
+    app.run_menu_command(MenuCommand::RefreshWebTab);
+    assert_eq!(app.editor.active().unwrap().id, html_id);
+    let _ = std::fs::remove_dir_all(&dir);
+}

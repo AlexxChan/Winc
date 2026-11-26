@@ -132,6 +132,8 @@ pub enum MenuCommand {
     CloseOthers,
     /// 固定或取消固定当前标签。
     PinTab(bool),
+    #[cfg(target_os = "macos")]
+    RefreshWebTab,
     CloseRight,
     CloseLeft,
     /// 关闭所有没有未保存修改的标签。
@@ -574,6 +576,8 @@ impl MenuCommand {
             MenuCommand::Download => t!("menu-download"),
             MenuCommand::Close => t!("common-close"),
             MenuCommand::CloseOthers => t!("cmd-close-other-tabs"),
+            #[cfg(target_os = "macos")]
+            MenuCommand::RefreshWebTab => t!("preview-web-refresh"),
             MenuCommand::PinTab(true) => t!("menu-pin-tab"),
             MenuCommand::PinTab(false) => t!("menu-unpin-tab"),
             MenuCommand::SplitRight => t!("cmd-split-right"),

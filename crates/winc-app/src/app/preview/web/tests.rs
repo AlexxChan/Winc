@@ -25,3 +25,27 @@ fn browser_links_reject_non_web_and_credential_urls() {
         assert!(link_url(url).is_none(), "{url}");
     }
 }
+
+#[test]
+fn terminated_content_process_retries_only_once_per_document_revision() {
+    let key = (DocumentId(5), 3);
+    let mut browser = Browser {
+        loaded: Some(key),
+        ..Browser::default()
+    };
+    browser.process_terminated();
+    assert_eq!(browser.loaded, None);
+    assert_eq!(browser.recovery_key, Some(key));
+    assert!(!browser.failed);
+
+    // 重建后再次退出，保留失败状态供用户手动刷新，不循环重试。
+    browser.loaded = Some(key);
+    browser.process_terminated();
+    assert_eq!(browser.loaded, Some(key));
+    assert!(browser.failed);
+
+    browser.loaded = Some((DocumentId(5), 4));
+    browser.process_terminated();
+    assert!(browser.loaded.is_none());
+    assert!(!browser.failed);
+}
