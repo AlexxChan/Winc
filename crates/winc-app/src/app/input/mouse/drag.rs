@@ -80,7 +80,7 @@ impl App {
         }
 
         // 鼠标位于全屏查看的图上或正在拖动图时，被遮住的部件不响应悬停。
-        if self.diagram_view_mouse_move(x, y) {
+        if self.diagram_view_mouse_move(x, y) || self.markdown_image_view_mouse_move(x, y) {
             return;
         }
 

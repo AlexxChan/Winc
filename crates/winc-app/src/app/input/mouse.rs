@@ -44,6 +44,7 @@ impl App {
         self.pointer.drag_scrolled_at = None;
         if button == MouseButton::Left {
             self.diagram_view_mouse_up();
+            self.markdown_image_view_mouse_up();
         }
         if button == MouseButton::Left {
             self.release_tree_item();

@@ -619,6 +619,40 @@ fn images_open_in_a_tab_from_the_menu() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Markdown 预览中的图片可打开查看层，并沿用图片查看的缩放和关闭操作。
+#[test]
+fn markdown_images_open_in_viewer() {
+    use winit::keyboard::{Key, NamedKey};
+
+    let dir = sample_folder("md-image-viewer");
+    let png = winc_editor::paste::encode_png(200, 120, &[90; 200 * 120 * 4]).unwrap();
+    std::fs::write(dir.join("shot.png"), png).unwrap();
+    let path = dir.join("LIVE.md");
+    std::fs::write(&path, "![图](shot.png)\n").unwrap();
+    let mut app = app_with(&path, false);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    app.editor.active_mut().unwrap().readonly = true;
+    settle(&mut app);
+
+    let image = app.hits.markdown_image_hits[0].0;
+    super::click(&mut app, (image.x + image.w / 2.0, image.y + image.h / 2.0));
+    assert!(app.preview.markdown.image.is_some());
+    paint(&mut app);
+    app.zoom_markdown_image(1.25, None);
+    assert!(
+        app.preview
+            .markdown
+            .image
+            .as_ref()
+            .is_some_and(|view| view.zoom > 1.0)
+    );
+    assert!(app.markdown_image_view_key(&Key::Named(NamedKey::Escape), "", false));
+    assert!(app.preview.markdown.image.is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// HTML 块显示原文和恢复排版时，渲染结果在过渡的第一帧位于原来的位置。
 #[test]
 fn source_and_rendering_swap_without_a_jump() {

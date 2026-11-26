@@ -162,7 +162,7 @@ impl App {
         }
 
         // 全屏查看的图位于编辑区上层，落在其范围内的点击只由查看器处理。
-        if self.diagram_view_mouse_down(x, y) {
+        if self.diagram_view_mouse_down(x, y) || self.markdown_image_view_mouse_down(x, y) {
             return;
         }
 
@@ -171,6 +171,7 @@ impl App {
         let keeps_preview = matches!(
             target,
             Target::MarkdownText(_)
+                | Target::MarkdownImage
                 | Target::Scrollbar(Scrollbar::Markdown | Scrollbar::MarkdownTable, _)
         );
         if !keeps_preview && self.preview.markdown.focused {
@@ -235,6 +236,7 @@ impl App {
             Target::MarkdownLink(link) => self.open_markdown_link(link),
             Target::MarkdownToc(target) => self.press_toc(target),
             Target::MarkdownText(_) => self.click_markdown(x, y),
+            Target::MarkdownImage => self.open_markdown_image(x, y),
             Target::ImageHandle => {
                 if let Some(image) = self.image_handle_at(x, y) {
                     self.start_image_resize(image, x);

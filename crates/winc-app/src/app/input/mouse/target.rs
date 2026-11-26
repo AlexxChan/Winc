@@ -237,6 +237,7 @@ impl App {
             Target::MarkdownToc(target) => Hover::MarkdownToc(target),
             Target::MarkdownText(Some(link)) => Hover::MarkdownLinkText(link),
             Target::ImageHandle => Hover::ImageHandle,
+            Target::MarkdownImage => Hover::MarkdownImage,
             Target::MarkdownText(None) | Target::PdfThumb(_) | Target::Picture => Hover::None,
             Target::PdfTool(tool) => Hover::PdfTool(tool),
             Target::LatexStatus => Hover::LatexStatus,
@@ -525,6 +526,10 @@ impl App {
         }
         // 可编辑的预览中单击文字用于放置光标，便于编辑链接文本；按住 `⌘`（其他平台为 `Ctrl`）
         // 点击才打开链接。复制按钮、折叠块的标题仍然单击生效。
+        // 可编辑的 Markdown 预览中点击图片仍用于显示原文；只读文档预览才打开图片查看层。
+        if !self.markdown_live() && self.markdown_image_at(x, y).is_some() {
+            return Target::MarkdownImage;
+        }
         if let Some(link) = self.markdown_link_at(x, y)
             && (!self.markdown_live()
                 || self.markdown_link_is_control(link)
@@ -939,6 +944,7 @@ impl App {
                 | Hover::TerminalBlock(_)
                 | Hover::Diff(crate::app::DiffTarget::Sticky(..))
                 | Hover::MarkdownLink(_)
+                | Hover::MarkdownImage
                 | Hover::MarkdownToc(
                     crate::app::preview::markdown::TocTarget::Heading(_)
                         | crate::app::preview::markdown::TocTarget::Pin
@@ -1026,6 +1032,8 @@ pub(super) enum Target {
     MarkdownText(Option<usize>),
     /// 可编辑的预览中图片的把手。
     ImageHandle,
+    /// Markdown 预览中的图片。
+    MarkdownImage,
     /// 标签，参数为标签下标与是否位于关闭按钮上。
     Tab(usize, bool),
     /// 概览标尺上的改动，参数为改动块的序号。

@@ -177,7 +177,7 @@ impl App {
             MouseScrollDelta::PixelDelta(p) => (p.x as f32 / scale, p.y as f32 / scale),
         };
         // 鼠标位于全屏查看的图上时，滚动用于平移或缩放图，不再传给被遮住的预览。
-        if self.diagram_view_wheel(dx, dy) {
+        if self.diagram_view_wheel(dx, dy) || self.markdown_image_view_wheel(dx, dy) {
             self.pace_wheel_frame();
             return;
         }

@@ -65,6 +65,8 @@ pub struct Hits {
     pub(crate) markdown_images: Vec<crate::app::preview::markdown::resize::ImageAt>,
     /// 上一帧绘制的本地图片及其文件。
     pub(crate) markdown_pictures: Vec<(winc_render::Rect, std::path::PathBuf)>,
+    /// 上一帧绘制的 Markdown 图片及其文件，包含本地、远程和文档内嵌图片。
+    pub(crate) markdown_image_hits: Vec<(winc_render::Rect, std::path::PathBuf)>,
     /// 上一帧绘制的代码块（屏幕坐标）：鼠标移入、移出时重绘，以显示或隐藏复制按钮。
     pub(crate) markdown_codes: Vec<winc_render::Rect>,
     /// 编辑区顶部钉住的各行，绘制时记录，点击和悬停时使用。
@@ -145,6 +147,7 @@ impl Hits {
             markdown_links,
             markdown_images,
             markdown_pictures,
+            markdown_image_hits,
             markdown_codes,
             sticky,
             markdown_copy,
@@ -194,6 +197,7 @@ impl Hits {
         markdown_links.clear();
         markdown_images.clear();
         markdown_pictures.clear();
+        markdown_image_hits.clear();
         markdown_codes.clear();
         sticky.clear();
         *markdown_copy = None;

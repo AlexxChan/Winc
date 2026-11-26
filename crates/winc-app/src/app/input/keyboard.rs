@@ -87,7 +87,9 @@ impl App {
         }
 
         // 全屏查看图时，关闭、缩放等按键先交给查看器处理。
-        if self.diagram_view_key(&event.logical_key, &base, cmd) {
+        if self.diagram_view_key(&event.logical_key, &base, cmd)
+            || self.markdown_image_view_key(&event.logical_key, &base, cmd)
+        {
             return;
         }
         // 链接地址的补全列表开着时，选择、写入和关掉列表的键先给它。

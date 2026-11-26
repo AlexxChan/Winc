@@ -28,6 +28,7 @@ use crate::system;
 
 mod book;
 mod folds;
+mod image_viewer;
 mod images;
 pub(crate) mod laid;
 pub(crate) mod links;
@@ -41,6 +42,7 @@ pub(crate) mod suggest;
 pub(crate) mod toolbar;
 mod viewer;
 mod writing;
+pub(crate) use image_viewer::{ImageTool, MarkdownImageView};
 pub(crate) use viewer::{DiagramLaid, DiagramTool, DiagramView, MAX_ZOOM, MIN_ZOOM};
 pub(crate) use writing::paragraph_lines;
 
@@ -226,6 +228,8 @@ pub(crate) struct MarkdownPreview {
     pub anchor_flash: Option<((f32, f32), crate::app::animation::Clock)>,
     /// 全屏查看中的图；未打开全屏查看时为 `None`。
     pub diagram: Option<DiagramView>,
+    /// 全屏查看中的 Markdown 图片；未打开时为 `None`。
+    pub image: Option<MarkdownImageView>,
     /// 鼠标所在代码块在 `codes` 中的序号。
     pub code_hover: Option<usize>,
     /// 鼠标所在图片的范围（窗口坐标）。
@@ -410,6 +414,7 @@ impl Default for MarkdownPreview {
             toc_flash: None,
             anchor_flash: None,
             diagram: None,
+            image: None,
             code_hover: None,
             image_hover: None,
             area: winc_render::Rect::default(),

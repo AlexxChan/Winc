@@ -17,6 +17,7 @@ use crate::app::{App, Focus, ScrollArea};
 use crate::icons;
 use crate::theme::Palette;
 
+mod image_viewer;
 mod resize;
 mod table;
 mod toolbar;
@@ -24,6 +25,7 @@ mod viewer;
 
 use table::{draw_table_fades, draw_table_scrollbar, table_toolbar};
 
+pub(in crate::view) use image_viewer::draw_image_view;
 pub(in crate::view) use viewer::draw_diagram_view;
 use winc_typeset::Item;
 
@@ -562,6 +564,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                             None => wanted.push((path.clone(), size)),
                         }
                         images.push(path.clone());
+                        // 所有 Markdown 图片都可以点击后放大查看；本地图片仍单独记录，供右键菜单
+                        // 「在新标签中打开图片」使用。
+                        app.hits.markdown_image_hits.push((r, path.clone()));
                         // 本地图片可从右键菜单在新标签中打开。
                         if md.urls.get(path).is_none_or(|u| !u.contains("://")) {
                             app.hits.markdown_pictures.push((r, path.clone()));
